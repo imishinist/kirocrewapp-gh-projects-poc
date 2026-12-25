@@ -1,0 +1,116 @@
+import copy
+import json
+import os
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest.mock import patch
+from backend.metrics import day, weekdays, closed_at, report, forecast, weight
+from backend.github import pages, graphql, GitHubError, resolve
+from backend.store import Store
+
+DATA=json.loads((Path(__file__).parents[1]/'fixtures/demo.json').read_text())
+NOW='2026-12-25T12:00:00+09:00'
+SEL={'iterationField':'sprint','iteration':'dec2','enum':'checkpoint'}
+
+
+class MetricsTests(unittest.TestCase):
+    def test_jst_boundary(self):
+        self.assertEqual(str(day('2026-12-01T16:00:00Z')), '2026-12-02')
+        self.assertEqual(str(day('2026-12-01T16:00:00Z','UTC')), '2026-12-01')
+
+    def test_weekends(self):
+        self.assertEqual(len(weekdays(date(2026,12,14),date(2026,12,27))),10)
+
+    def test_reopen(self):
+        issue=DATA['issues'][11]
+        self.assertTrue(closed_at(issue,date(2026,12,15),'Asia/Tokyo'))
+        self.assertFalse(closed_at(issue,date(2026,12,16),'Asia/Tokyo'))
+
+    def test_burn_count(self):
+        r=report(DATA,SEL,now=NOW)
+        self.assertEqual((r['total'],r['done'],r['remaining']), (13,6,7))
+        self.assertEqual(len(r['burn']),10)
+        self.assertEqual(r['due'],'2026-12-27')
+        self.assertFalse(r['overdue'])
+
+    def test_overdue_future(self):
+        r=report(DATA,SEL,now='2027-01-01T00:00:00Z')
+        self.assertTrue(r['overdue'])
+        early=report(DATA,SEL,now='2026-12-15T00:00:00Z')
+        self.assertIsNone(early['burn'][-1]['remaining'])
+
+    def test_zero_and_missing(self):
+        self.assertEqual(weight(DATA['issues'][4],'points'),0)
+        r=report(DATA,{**SEL,'numeric':'points'},now=NOW)
+        self.assertEqual(r['missingNumeric'],1)
+        self.assertEqual(r['total'],sum(weight(i,'points') for i in DATA['issues'][5:]))
+
+    def test_missing_enum(self):
+        d=copy.deepcopy(DATA);d['issues'][0]['fields'].pop('checkpoint')
+        self.assertIn('未設定',[p['name'] for p in report(d,SEL,now=NOW)['progress']])
+
+    def test_dedup_and_repo_number_collision(self):
+        d=copy.deepcopy(DATA);d['issues'].append(d['issues'][0])
+        self.assertEqual(report(d,{},now=NOW)['total'],18)
+        self.assertEqual(report(d,{'repos':['demo/api']},now=NOW)['total'],9)
+
+    def test_monthly_reopen_once(self):
+        d=copy.deepcopy(DATA)
+        d['issues'][0]['events'] += [{'at':'2026-12-05T00:00:00Z','closed':False},{'at':'2026-12-06T00:00:00Z','closed':True}]
+        r=report(d,{},now=NOW)
+        self.assertEqual(sum(m['count'] for m in r['monthly']),11)
+
+    def test_velocity_outside_period(self):
+        d=copy.deepcopy(DATA);d['issues'][5]['events']=[{'at':'2026-11-01T00:00:00Z','closed':True}]
+        r=report(d,SEL,now=NOW)
+        self.assertEqual(r['velocity'][1]['value'],5)
+
+    def test_forecast_zero_insufficient(self):
+        self.assertIsNone(forecast(DATA['issues'][11:],date(2026,12,25),'Asia/Tokyo')['date'])
+        self.assertIsNone(forecast([DATA['issues'][0],DATA['issues'][-1]],date(2026,12,25),'Asia/Tokyo')['date'])
+
+    def test_forecast_business_days_sample(self):
+        f=forecast(DATA['issues'],date(2026,12,25),'Asia/Tokyo')
+        self.assertEqual((f['sample'],f['days'],f['remaining']),(11,20,7))
+        self.assertEqual(f['date'],'2027-01-13')
+
+    def test_invalid_field_timezone(self):
+        with self.assertRaises(ValueError):report(DATA,{'numeric':'sprint'},now=NOW)
+        with self.assertRaises(Exception):report(DATA,{'timezone':'fake'},now=NOW)
+
+    def test_cache_failure_is_atomic(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
+            s=Store(Path(folder)/'data.db')
+            s.sync('a',lambda:DATA)
+            with patch('backend.store.time.time',return_value=10**12):
+                result=s.sync('a',lambda:(_ for _ in ()).throw(GitHubError('fail')))
+            self.assertTrue(result['stale'])
+            self.assertEqual(len(s.observations('a')),1)
+            self.assertEqual(len(result['data']['issues']),18)
+            s.save_goal('a','checkpoint','更新','2027-01',3)
+            self.assertEqual(s.goals('a','checkpoint')[0]['amount'],3)
+            self.assertEqual(s.goals('a','other'),[])
+
+    def test_cache_ttl(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
+            s=Store(Path(folder)/'data.db');s.sync('a',lambda:DATA)
+            s.sync('a',lambda:self.fail('TTL should avoid network'))
+
+    def test_pages(self):
+        def load(cursor):
+            return {'nodes':[cursor or 'first'],'pageInfo':{'hasNextPage':not cursor,'endCursor':'next'}}
+        self.assertEqual(list(pages(load)),['first','next'])
+        with self.assertRaises(GitHubError):
+            list(pages(lambda c: {'nodes':[], 'pageInfo':{'hasNextPage':True,'endCursor':'same'}}))
+
+    def test_partial_graphql_rejected(self):
+        with patch('backend.github.gh',return_value={'data':{},'errors':[{}]}):
+            with self.assertRaises(GitHubError):graphql('query{}')
+
+    def test_owner_input_boundary(self):
+        with self.assertRaises(ValueError):resolve('x" }','13')
+
+
+if __name__=='__main__':unittest.main()

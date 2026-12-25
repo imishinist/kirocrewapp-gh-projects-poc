@@ -1,0 +1,11 @@
+node_modules/
+__pycache__/
+*.pyc
+.env
+data/
+coverage/
+ui/preview-dist/
+ui/dist/
+ui/test-results/
+ui/playwright-report/
+test-results/

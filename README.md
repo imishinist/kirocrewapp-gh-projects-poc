@@ -27,7 +27,7 @@ python3 -m unittest discover -s tests -v
 
 `@kirocrew/app-sdk` はホストimportmap提供です。npm installしません。
 React / ReactDOM / JSX runtimeもCrew版ではexternalにします。
-`ui/dist/index.mjs` はビルド済み成果物として配布します。
+`ui/dist/index.mjs` は導入時にビルドします。
 
 ## Crewへローカル導入
 
