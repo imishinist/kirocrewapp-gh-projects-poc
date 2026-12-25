@@ -4,6 +4,11 @@
   "url": "",
   "demo": true,
   "omitted": 0,
+  "demoGoals": [
+    {"checkpoint":"バリデーション","month":"2027-01","amount":4},
+    {"checkpoint":"新規登録","month":"2026-12","amount":4},
+    {"checkpoint":"更新","month":"2027-01","amount":5}
+  ],
   "fields": [
     {
       "id": "sprint",

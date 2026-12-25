@@ -24,3 +24,30 @@ test('demo reports and roadmap are usable',async({page})=>{
  await expect(page.getByText('実測はまだありません。',{exact:false})).toBeVisible()
  expect(errors).toEqual([])
 })
+
+test('a slow manual reload cannot overwrite a newer field selection',async({page})=>{
+ await page.goto('/')
+ const total=page.locator('article').filter({has:page.getByText('総量',{exact:true})}).locator('strong')
+ await expect(total).toHaveText('18')
+ let holdNext=true,holding=false,finished=false
+ let release!:()=>void
+ const gate=new Promise<void>(r=>{release=r})
+ await page.route('**/api/report?**',async route=>{
+   if(!holdNext){await route.continue();return}
+   holdNext=false
+   const response=await route.fetch()
+   holding=true
+   await gate
+   await route.fulfill({response})
+   finished=true
+ })
+ await page.getByRole('button',{name:'再読取',exact:true}).click()
+ await expect.poll(()=>holding).toBe(true)
+ await page.getByRole('combobox',{name:'集計',exact:true}).selectOption('points')
+ const response=await page.request.get('/api/report?'+new URLSearchParams({selection:JSON.stringify({numeric:'points'})}))
+ const expected=String((await response.json()).report.total)
+ await expect(total).toHaveText(expected)
+ release()
+ await expect.poll(()=>finished).toBe(true)
+ await expect(total).toHaveText(expected)
+})

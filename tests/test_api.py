@@ -54,5 +54,6 @@ class ApiTests(unittest.TestCase):
                 from urllib.parse import urlencode
                 path='/api/report?'+urlencode({'demo':'true','selection':json.dumps({'enum':'checkpoint'})})
                 response=json.load(urlopen(self.url+path))
-                self.assertEqual(response['report']['goals'][0]['amount'],7)
+                saved=next(g for g in response['report']['goals'] if g['checkpoint']=='更新' and g['month']=='2027-01')
+                self.assertEqual(saved['amount'],7)
                 self.assertEqual(response['observations'],[])

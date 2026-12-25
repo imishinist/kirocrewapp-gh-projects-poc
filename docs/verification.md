@@ -2,6 +2,15 @@
 
 2026-12-25 / Kiro Crew 0.17.0 / Node 24 / Python 3.12。
 
+最終の手元検証: Python 28テスト成功（ホスト署名を含む）、Playwright 2テスト成功、両UI build成功。
+CIではホストSDKがないため署名テスト1件を明示skipし、他のAPI境界テストは実行します。
+
+専用Projectの最終読取: issue件数は総6・完了2・残4。
+Points合計は総6・完了0・残6（完了issueは0ポイント）。
+2repoで同じ#1/#2/#3があり、node IDで別issueとして集計。
+再開イベントは計4件。Project側の状態連動で再閉鎖されたため、
+フィールド設定後にテスト#2を再開しています。全て実際の時刻です。
+
 - 単体テスト: 土日、JST日付境界、reopen、閉鎖期間外、0ポイント、未設定、期日超過、重複、repo間番号衝突。
 - API境界: 無署名401、巨大body413、不正目標400、デモ書込403。
 - cache: TTL内の再取得なし、部分失敗時の旧cache維持、snapshot非追加、目標のフィールド分離。
@@ -9,6 +18,8 @@
 - UI: TypeScript、ESM build、デモbuild、Playwrightでフィールド選択、バーン日別値、ロードマップ、欠落表示、狭幅、履歴タブ。
 - 実データ: 専用Project #13、2repo、6issue、2milestoneをadapter経由で取得。
 - 実データのIteration / Points / Checkpointの選択で集計を実行。
+- 月次目標の量に応じた達成見込、達成済み、月内未達見込を単体テスト。
+- 遅い手動再読取が新しいフィールド選択を上書きしないことをPlaywrightで確認。
 - 履歴のclosed/reopenedはGitHubから全取得。テストのclosedAtは実際の時刻。
 - ホストimportmapにReact、react-dom/client、JSX runtime、app-sdkがあることを確認。
 

@@ -77,6 +77,10 @@ class Handler(BaseHTTPRequestHandler):
                     packet = STORE.sync(key, load)
                     data, now = packet['data'], None
                 goals = STORE.goals(key, selection.get('enum',''))
+                if data.get('demo') and selection.get('enum') == 'checkpoint':
+                    combined = {(g['checkpoint'], g['month']):g for g in data.get('demoGoals',[])}
+                    combined.update({(g['checkpoint'], g['month']):g for g in goals})
+                    goals = list(combined.values())
                 return self.send(200, dict(**packet, report=report(data,selection,goals,now), observations=STORE.observations(key)))
             if path == '/goals' and method == 'POST':
                 v = json.loads(raw)

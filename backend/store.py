@@ -11,6 +11,8 @@ class Store:
         Path(path).parent.chmod(0o700)
         self.path = str(path)
         self.sync_lock = threading.Lock()
+        self.retry_after = {}
+        self.failures = {}
         with self.connect() as db:
             db.executescript('''CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, at REAL, value TEXT);
                 CREATE TABLE IF NOT EXISTS snapshots (project TEXT, at REAL, value TEXT);
@@ -35,12 +37,20 @@ class Store:
         cached = self.cached(key)
         if cached and time.time() - cached[0] < ttl:
             return dict(data=cached[1], syncedAt=cached[0], stale=False)
+        if self.retry_after.get(key, 0) > time.time():
+            if cached:
+                return dict(data=cached[1], syncedAt=cached[0], stale=True, warning='同期失敗。前回データを表示。5分の待機後に再試行します。')
+            raise self.failures[key]
         try:
             value = load()
-        except Exception:
+        except Exception as exc:
+            self.retry_after[key] = time.time() + 300
+            self.failures[key] = exc
             if cached:
-                return dict(data=cached[1], syncedAt=cached[0], stale=True, warning='同期失敗。前回の完全なデータを表示しています。')
+                return dict(data=cached[1], syncedAt=cached[0], stale=True, warning='同期失敗。前回データを表示。5分の待機後に再試行します。')
             raise
+        self.retry_after.pop(key, None)
+        self.failures.pop(key, None)
         now = time.time()
         with self.connect() as db:
             # Only a complete fetch may replace the cache and create a snapshot.

@@ -76,6 +76,18 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual((f['sample'],f['days'],f['remaining']),(11,20,7))
         self.assertEqual(f['date'],'2027-01-13')
 
+    def test_monthly_goal_changes_prediction(self):
+        goals=[dict(checkpoint='更新',month='2027-01',amount=4),dict(checkpoint='更新',month='2026-12',amount=3),dict(checkpoint='未設定',month='2027-01',amount=8)]
+        r=report(DATA,SEL,goals,now=NOW)
+        future,met,missing=r['goals']
+        self.assertEqual(future['actual'],0)
+        self.assertEqual(future['remaining'],4)
+        self.assertEqual(future['forecast'],'2027-01-28')
+        self.assertTrue(met['met'])
+        self.assertIsNone(missing['forecast'])
+        late=report(DATA,SEL,[dict(checkpoint='更新',month='2026-12',amount=100)],now=NOW)['goals'][0]
+        self.assertTrue(late['late'])
+
     def test_invalid_field_timezone(self):
         with self.assertRaises(ValueError):report(DATA,{'numeric':'sprint'},now=NOW)
         with self.assertRaises(Exception):report(DATA,{'timezone':'fake'},now=NOW)
@@ -86,6 +98,7 @@ class MetricsTests(unittest.TestCase):
             s.sync('a',lambda:DATA)
             with patch('backend.store.time.time',return_value=10**12):
                 result=s.sync('a',lambda:(_ for _ in ()).throw(GitHubError('fail')))
+                s.sync('a',lambda:self.fail('failed sync must back off'))
             self.assertTrue(result['stale'])
             self.assertEqual(len(s.observations('a')),1)
             self.assertEqual(len(result['data']['issues']),18)
@@ -97,6 +110,14 @@ class MetricsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
             s=Store(Path(folder)/'data.db');s.sync('a',lambda:DATA)
             s.sync('a',lambda:self.fail('TTL should avoid network'))
+
+    def test_initial_sync_failure_backoff(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
+            s=Store(Path(folder)/'data.db')
+            with self.assertRaises(GitHubError):
+                s.sync('a',lambda:(_ for _ in ()).throw(GitHubError('scope missing')))
+            with self.assertRaises(GitHubError):
+                s.sync('a',lambda:self.fail('initial failure must back off'))
 
     def test_pages(self):
         def load(cursor):

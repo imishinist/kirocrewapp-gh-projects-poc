@@ -56,7 +56,15 @@ ITEMS = '''query($id:ID!,$cursor:String) { node(id:$id) {... on ProjectV2 {
  items(first:100,after:$cursor) {nodes{id content{... on Issue {
  id title number url state createdAt closedAt repository{nameWithOwner}
  milestone{id title dueOn url state}
- }} } pageInfo{hasNextPage endCursor}} } } }'''
+ timelineItems(first:100,itemTypes:[CLOSED_EVENT,REOPENED_EVENT]){
+ nodes{__typename ... on ClosedEvent{createdAt} ... on ReopenedEvent{createdAt}}
+ pageInfo{hasNextPage endCursor}}
+ }} fieldValues(first:100){nodes{
+ ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2Field{id}}}
+ ... on ProjectV2ItemFieldSingleSelectValue{name optionId field{... on ProjectV2SingleSelectField{id}}}
+ ... on ProjectV2ItemFieldIterationValue{iterationId field{... on ProjectV2IterationField{id}}}
+ } pageInfo{hasNextPage endCursor}}
+ } pageInfo{hasNextPage endCursor}} } } }'''
 VALUES = '''query($id:ID!,$cursor:String) {node(id:$id){... on ProjectV2Item{
  fieldValues(first:100,after:$cursor){nodes{
  ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2Field{id}}}
@@ -99,14 +107,15 @@ def fetch_project(project_id):
         if not issue.get('repository'):
             omitted += 1
             continue
-        values = list(pages(lambda cursor: graphql(VALUES, id=item['id'], cursor=cursor)['node']['fieldValues']))
+        values = list(pages(lambda cursor: item['fieldValues'] if cursor is None else graphql(VALUES, id=item['id'], cursor=cursor)['node']['fieldValues']))
         normalized = {}
         for value in values:
             if value.get('field'):
                 normalized[value['field']['id']] = value.get('number', value.get('iterationId', value.get('name')))
         issue['fields'] = normalized
         issue['repo'] = issue.pop('repository')['nameWithOwner']
-        issue['events'] = [dict(at=e['createdAt'], closed=e['__typename'] == 'ClosedEvent') for e in pages(lambda cursor: graphql(EVENTS, id=issue['id'], cursor=cursor)['node']['timelineItems'])]
+        first_events = issue.pop('timelineItems')
+        issue['events'] = [dict(at=e['createdAt'], closed=e['__typename'] == 'ClosedEvent') for e in pages(lambda cursor: first_events if cursor is None else graphql(EVENTS, id=issue['id'], cursor=cursor)['node']['timelineItems'])]
         # Node IDs survive repo moves and avoid #number collisions.
         issues[issue['id']] = issue
     milestone_issues = {}

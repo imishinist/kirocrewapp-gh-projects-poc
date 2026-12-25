@@ -8,6 +8,7 @@
 2. Iterationごとの完了量。期日・完了・残り・総量。
 3. 任意SingleSelectのチェックポイントを縦に並べる月次ロードマップ。
    月内完了件数の目標をSQLiteに保存し、実績・予測・milestoneの期日を表示。
+   目標件数と実績の差を直近スループットで割り、目標の達成見込日も表示。
 4. チェックポイント別の完了率。未設定も表示。
 5. 月別のissue完了数。再開中は除き、最終完了月に一度だけ計上。
 6. repo別milestone予測。Projectにあるmilestoneの全issueが対象。
@@ -79,6 +80,8 @@ Crew上のデモは月次目標の保存を試せますが、GitHubには書き�
   同一issueは一度。閉鎖が土日でも母数に含みます。
   2件未満、0件、10年超は予測不可。残0なら本日。
   母数・期間・営業日数を表示します。工数見積や保証ではありません。
+  月次目標も同じペースで推計します。将来月はその月の初日から数えます。
+  目標量の仕事が用意される仮定です。将来のissue追加は予測しません。
 - 未設定Numberは0として扱い、欠落件数を表示。0ポイントと欠落は別です。
 - draft / PR / content読取不可は除外件数を表示します。
 - milestone予測の対象はProjectに登場するmilestone全体です。
@@ -92,7 +95,9 @@ GET `/apps/gh-projects-insights/api/report`:
 POST `/apps/gh-projects-insights/api/goals`: project、field、checkpoint、month、amount。
 
 5分cacheで選択を変えても全取得しません。期限後の最初の要求で再同期。
+issueの先頭100イベントと100フィールド値は一覧と一緒に取得し、残りだけページングします。
 GitHubのrate-limit/接続失敗は自動連打せず、前回の完全なcacheを警告つきで返します。
+同期失敗後は5分の再試行待機を入れ、選択変更によるAPI連打を防ぎます。
 初回失敗は502。GraphQL部分成功は保存しません。SQLite transactionで一括更新。
 同期は要求時のみです。毎日使えば観測が増えますが、自動収集cronはありません。
 大規模Projectでは最初の全取得が遅くなります。差分同期は未実装。

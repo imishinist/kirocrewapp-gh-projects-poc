@@ -39,6 +39,21 @@ def weight(issue, field):
     return value if isinstance(value, (int, float)) and isfinite(value) and value >= 0 else 0
 
 
+def project_date(start, remaining, sample, rate):
+    if remaining == 0:
+        return start.isoformat()
+    if sample < 2 or rate <= 0:
+        return None
+    count = ceil(remaining / rate)
+    # shortcut: forecasts beyond ten years are unavailable.
+    if count > 2600:
+        return None
+    while count:
+        start += timedelta(days=1)
+        count -= start.weekday() < 5
+    return start.isoformat()
+
+
 def forecast(issues, today, tz, window=28):
     start = today - timedelta(days=window - 1)
     days = len(weekdays(start, today))
@@ -46,18 +61,7 @@ def forecast(issues, today, tz, window=28):
     completed = [i for i in issues if closed_at(i, today, tz) and any(e['closed'] and start <= day(e['at'], tz) <= today for e in i['events'])]
     remaining = sum(not closed_at(i, today, tz) for i in issues)
     rate = len(completed) / days if days else 0
-    result = None
-    if remaining == 0:
-        result = today.isoformat()
-    elif len(completed) >= 2 and rate:
-        target = today
-        count = ceil(remaining / rate)
-        # shortcut: avoid unbounded calendars; forecasts beyond ten years are unavailable.
-        if count <= 2600:
-            while count:
-                target += timedelta(days=1)
-                count -= target.weekday() < 5
-            result = target.isoformat()
+    result = project_date(today, remaining, len(completed), rate)
     return dict(date=result, sample=len(completed), days=days, start=start.isoformat(), end=today.isoformat(), perDay=round(rate, 3), remaining=remaining)
 
 
@@ -111,6 +115,17 @@ def report(data, selection, goals=None, now=None):
                 month = day(max(closes, key=lambda e:e['at'])['at'], tz).isoformat()[:7]
                 actual[month] = actual.get(month,0) + 1
         p['monthly'] = actual
+    goal_reports = []
+    for goal in goals or []:
+        group = next((p for p in progress if p['name'] == goal['checkpoint']), None)
+        actual = group['monthly'].get(goal['month'], 0) if group else 0
+        pace = group['forecast'] if group else dict(sample=0, perDay=0)
+        start = date.fromisoformat(goal['month']+'-01')
+        next_month = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
+        end = next_month - timedelta(days=1)
+        remaining = max(0, goal['amount'] - actual)
+        prediction = project_date(max(today, start-timedelta(days=1)), remaining, pace['sample'], pace['perDay'])
+        goal_reports.append(dict(**goal, actual=actual, remaining=remaining, met=remaining==0, forecast=prediction, late=remaining>0 and (today>end or bool(prediction and date.fromisoformat(prediction)>end))))
     months = {}
     for issue in issues:
         closes = [e for e in issue['events'] if e['closed'] and day(e['at'], tz) <= today]
@@ -126,4 +141,4 @@ def report(data, selection, goals=None, now=None):
             milestone_groups.setdefault((issue['repo'], m['id']), (m, []))[1].append(issue)
     milestones = [dict(repo=repo, title=m['title'], url=m['url'], due=m['dueOn'], forecast=forecast(group, today, tz)) for (repo, _), (m, group) in milestone_groups.items()]
     missing = sum(numeric not in i['fields'] for i in scoped) if numeric else 0
-    return dict(today=today.isoformat(), timezone=tz, total=total, done=done, remaining=total-done, due=due.isoformat() if due else None, overdue=bool(due and today > due and total > done), burn=burn, velocity=velocity, progress=progress, monthly=[dict(month=k, count=v) for k,v in sorted(months.items())], milestones=milestones, goals=goals or [], missingNumeric=missing, history='デモ履歴' if data.get('demo') else '現在のフィールド値による再構成（割当・ポイント・チェックポイントの過去値は未取得）', scope='Project内のissueを集計。milestone予測はProjectに登場するmilestone全体のissueを集計。')
+    return dict(today=today.isoformat(), timezone=tz, total=total, done=done, remaining=total-done, due=due.isoformat() if due else None, overdue=bool(due and today > due and total > done), burn=burn, velocity=velocity, progress=progress, monthly=[dict(month=k, count=v) for k,v in sorted(months.items())], milestones=milestones, goals=goal_reports, missingNumeric=missing, history='デモ履歴' if data.get('demo') else '現在のフィールド値による再構成（割当・ポイント・チェックポイントの過去値は未取得）', scope='Project内のissueを集計。milestone予測はProjectに登場するmilestone全体のissueを集計。')
