@@ -1,0 +1,114 @@
+# GitHub Projects Insights
+
+仕事向けの日本語Kiro Crew App。複数repoをissue node IDで束ねます。
+
+## できること
+
+1. Iterationフィールド・Iteration・件数/任意Numberを選ぶ、営業日のバーンダウン。
+2. Iterationごとの完了量。期日・完了・残り・総量。
+3. 任意SingleSelectのチェックポイントを縦に並べる月次ロードマップ。
+   月内完了件数の目標をSQLiteに保存し、実績・予測・milestoneの期日を表示。
+4. チェックポイント別の完了率。未設定も表示。
+5. 月別のissue完了数。再開中は除き、最終完了月に一度だけ計上。
+6. repo別milestone予測。Projectにあるmilestoneの全issueが対象。
+
+## Build / テスト
+
+Node 22+、Python 3.12+、gh CLI、Kiro Crew 0.17.0以上。
+
+```sh
+cd ui
+npm ci
+npm run build
+npm run preview:build
+cd ..
+python3 -m unittest discover -s tests -v
+```
+
+`@kirocrew/app-sdk` はホストimportmap提供です。npm installしません。
+React / ReactDOM / JSX runtimeもCrew版ではexternalにします。
+`ui/dist/index.mjs` はビルド済み成果物として配布します。
+
+## Crewへローカル導入
+
+```sh
+kirocrew app install /absolute/path/to/kirocrewapp-gh-projects-poc
+kirocrew app enable gh-projects-insights
+```
+
+導入時に自動で`npm ci && npm run build`します。権限カードを確認し、
+Projects分析を開きます。最初はデモです。実データはGitHubを選び、
+所有者・User/Organization・Project番号を入力して表示します。
+backendを動かすホストで `gh auth login` を実行してください。
+private repoにはrepo、Projects読取にはread:project（またはproject）が必要です。
+通常の動作は読取のみ。tokenをブラウザに渡しません。
+署名のないlive API呼出しは401です。healthのみ認証不要。
+手元のホスト署名ヘルパー `kiro_crew.apps.proxy_auth.verify_proxy_request` を使います。
+backendは127.0.0.1にのみbindします。
+dataはアプリ専用フォルダのSQLite。個人repo情報を含むので共有しないでください。
+目標を消すには同じ月・項目の値を0で保存します。
+
+## 公開可能なfixtureデモ（外部公開不要）
+
+別々の端末で実行します。いずれもloopbackのみです。
+
+```sh
+python3 backend/server.py --demo
+```
+
+```sh
+cd ui
+npx vite --config vite.preview.config.ts --host 127.0.0.1
+```
+
+デモURL: http://127.0.0.1:5173 。架空の18issue、2repo、同じissue番号、
+0ポイント、未設定、reopenを含みます。基準日は2026-12-25固定。
+デモserverは常にfixtureのみを返し、全POSTを拒否します。
+Crew上のデモは月次目標の保存を試せますが、GitHubには書きません。
+
+## 履歴と予測の読み方
+
+- ClosedEvent / ReopenedEventを全ページ取得します。
+- 過去のIteration割当・ポイント・SingleSelect変更は復元しません。
+  バーンとベロシティは**現在のフィールド値での再構成**です。
+- 実データ同期が全て成功した時、フィールドと状態の実測をSQLiteに保存します。
+  履歴タブに観測時刻を表示。観測前と観測間の変更は不明です。
+  実測と再構成を混ぜた線は描きません。
+- 土日を除く営業日です。祝日は除外しません。時間帯はJST/UTC/New York。
+- 予測は直近28暦日で、最終的に閉じているissueの完了件数 / 営業日。
+  同一issueは一度。閉鎖が土日でも母数に含みます。
+  2件未満、0件、10年超は予測不可。残0なら本日。
+  母数・期間・営業日数を表示します。工数見積や保証ではありません。
+- 未設定Numberは0として扱い、欠落件数を表示。0ポイントと欠落は別です。
+- draft / PR / content読取不可は除外件数を表示します。
+- milestone予測の対象はProjectに登場するmilestone全体です。
+  他のmilestoneやrepo全体を自動探索しません。
+
+## APIとcache
+
+GET `/apps/gh-projects-insights/api/report`:
+`demo=true` または `demo=false&owner=...&kind=user&number=13`。
+`selection` はJSON（iterationField / iteration / numeric / enum / timezone / repos）。
+POST `/apps/gh-projects-insights/api/goals`: project、field、checkpoint、month、amount。
+
+5分cacheで選択を変えても全取得しません。期限後の最初の要求で再同期。
+GitHubのrate-limit/接続失敗は自動連打せず、前回の完全なcacheを警告つきで返します。
+初回失敗は502。GraphQL部分成功は保存しません。SQLite transactionで一括更新。
+同期は要求時のみです。毎日使えば観測が増えますが、自動収集cronはありません。
+大規模Projectでは最初の全取得が遅くなります。差分同期は未実装。
+ローカルSQLiteはバックアップしてください。自動削除はありません。
+
+## 明示的なGitHub書込
+
+`scripts/seed_test.py --confirm-test-only` のみテストデータを書きます。
+この作業で作成したProject #13と専用repo以外へは書きません。
+履歴日付を偽装しません。公開デモfixtureと実GitHubは別物です。
+
+## SDK確認元
+
+- https://kiro.dev/docs/crew/apps/sdk/
+- https://kiro.dev/docs/crew/apps/manifest/
+- https://kiro.dev/docs/crew/apps/build-first-app/
+
+2026-12-25確認。公式のbackend説明と、手元0.17.0の
+backend.py / proxy_auth.py / kirocrew-app-sdk.d.tsを照合しています。
