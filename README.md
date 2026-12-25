@@ -13,6 +13,12 @@
 5. 月別のissue完了数。再開中は除き、最終完了月に一度だけ計上。
 6. repo別milestone予測。Projectにあるmilestoneの全issueが対象。
 
+Iteration選択はバーンと上の4数値だけに適用します。
+ベロシティは選択したフィールドの全Iterationを比較します。
+チェックポイント進捗・月次完了・ロードマップは選択repo内のProject全体です。
+milestone予測は対象repoのmilestone全体です。各パネルと選択欄にも範囲を表示します。
+空のIterationでバーンが0件でも、全体の指標は残ります。
+
 ## Build / テスト
 
 Node 22+、Python 3.12+、gh CLI、Kiro Crew 0.17.0以上。
@@ -70,6 +76,11 @@ Crew上のデモは月次目標の保存を試せますが、GitHubには書き�
 ## 履歴と予測の読み方
 
 - ClosedEvent / ReopenedEventを全ページ取得します。
+- 現在の完了はissueのstateを使用します。CLOSEDなのにeventsが空なら警告します。
+  該当issueの過去バーンとIteration速度は不明、完了月は集計対象外です。
+  closedAtから日時を補ったり、現在完了をOPEN扱いしたりしません。
+  予測の完了母数にも履歴不明のissueは含めません。
+  履歴が欠けるグループは予測不可です。完了済みでも日付を補いません。
 - 過去のIteration割当・ポイント・SingleSelect変更は復元しません。
   バーンとベロシティは**現在のフィールド値での再構成**です。
 - 実データ同期が全て成功した時、フィールドと状態の実測をSQLiteに保存します。

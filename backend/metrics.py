@@ -25,12 +25,22 @@ def instant(end, tz):
 
 
 def closed_at(issue, end, tz):
+    if missing_closed_history(issue):
+        return None
     edge = instant(end, tz)
     state = False
     for event in sorted(issue['events'], key=lambda e: e['at']):
         if datetime.fromisoformat(event['at'].replace('Z', '+00:00')) < edge:
             state = event['closed']
     return state
+
+
+def current_closed(issue):
+    return issue['state'] == 'CLOSED'
+
+
+def missing_closed_history(issue):
+    return current_closed(issue) and not issue['events']
 
 
 def weight(issue, field):
@@ -62,11 +72,12 @@ def forecast(issues, today, tz, window=28):
     start = today - timedelta(days=window - 1)
     days = len(weekdays(start, today))
     # Count each issue at most once, only if still closed; reopen withdraws completion.
-    completed = [i for i in issues if closed_at(i, today, tz) and any(e['closed'] and start <= day(e['at'], tz) <= today for e in i['events'])]
-    remaining = sum(not closed_at(i, today, tz) for i in issues)
+    completed = [i for i in issues if current_closed(i) and any(e['closed'] and start <= day(e['at'], tz) <= today for e in i['events'])]
+    remaining = sum(not current_closed(i) for i in issues)
     rate = len(completed) / days if days else 0
-    result = project_date(today, remaining, len(completed), rate)
-    return dict(date=result, sample=len(completed), days=days, start=start.isoformat(), end=today.isoformat(), perDay=round(rate, 3), remaining=remaining)
+    missing = sum(missing_closed_history(i) for i in issues)
+    result = None if missing else project_date(today, remaining, len(completed), rate)
+    return dict(date=result, sample=len(completed), days=days, start=start.isoformat(), end=today.isoformat(), perDay=round(rate, 3), remaining=remaining, missingHistory=missing)
 
 
 def report(data, selection, goals=None, now=None):
@@ -90,7 +101,7 @@ def report(data, selection, goals=None, now=None):
     chosen = iterations.get(iteration_id)
     scoped = [i for i in issues if i['fields'].get(iteration_field) == iteration_id] if chosen else issues
     total = sum(weight(i, numeric) for i in scoped)
-    done = sum(weight(i, numeric) for i in scoped if closed_at(i, today, tz))
+    done = sum(weight(i, numeric) for i in scoped if current_closed(i))
     burn = []
     due = None
     if chosen:
@@ -99,23 +110,24 @@ def report(data, selection, goals=None, now=None):
         calendar = weekdays(start, due)
         for n, d in enumerate(calendar):
             active = [i for i in scoped if day(i['createdAt'], tz) <= d]
-            burn.append(dict(date=d.isoformat(), remaining=sum(weight(i, numeric) for i in active if not closed_at(i, d, tz)) if d <= today else None, ideal=round(total * (1 - (n + 1) / len(calendar)), 2)))
+            known = not any(missing_closed_history(i) for i in active)
+            burn.append(dict(date=d.isoformat(), remaining=sum(weight(i, numeric) for i in active if not closed_at(i, d, tz)) if d <= today and known else None, ideal=round(total * (1 - (n + 1) / len(calendar)), 2)))
     velocity = []
     for it in sorted(iterations.values(), key=lambda i: i['startDate']):
         end = day(it['startDate']) + timedelta(days=it['duration'] - 1)
         group = [i for i in issues if i['fields'].get(iteration_field) == it['id']]
         # Completed during the iteration, not issues closed before its start.
         complete = [i for i in group if closed_at(i, min(end, today), tz) and any(e['closed'] and day(it['startDate']) <= day(e['at'], tz) <= min(end, today) for e in i['events'])]
-        velocity.append(dict(title=it['title'], value=sum(weight(i, numeric) for i in complete), end=end.isoformat()))
+        velocity.append(dict(title=it['title'], value=None if any(missing_closed_history(i) for i in group) else sum(weight(i, numeric) for i in complete), end=end.isoformat()))
     groups = {}
     for issue in issues:
         groups.setdefault(issue['fields'].get(enum) or '未設定', []).append(issue)
-    progress = [dict(name=name, total=len(group), done=sum(closed_at(i, today, tz) for i in group), forecast=forecast(group, today, tz)) for name, group in sorted(groups.items())]
+    progress = [dict(name=name, total=len(group), done=sum(current_closed(i) for i in group), forecast=forecast(group, today, tz)) for name, group in sorted(groups.items())]
     for p in progress:
         actual = {}
         for issue in groups[p['name']]:
             closes = [e for e in issue['events'] if e['closed'] and day(e['at'], tz) <= today]
-            if closes and closed_at(issue, today, tz):
+            if closes and current_closed(issue):
                 month = day(max(closes, key=lambda e:e['at'])['at'], tz).isoformat()[:7]
                 actual[month] = actual.get(month,0) + 1
         p['monthly'] = actual
@@ -127,12 +139,12 @@ def report(data, selection, goals=None, now=None):
         start = date.fromisoformat(goal['month']+'-01')
         end = start.replace(day=monthrange(start.year,start.month)[1])
         remaining = max(0, goal['amount'] - actual)
-        prediction = project_date(max(today, start-timedelta(days=1)), remaining, pace['sample'], pace['perDay'])
+        prediction = None if pace.get('missingHistory') else project_date(max(today, start-timedelta(days=1)), remaining, pace['sample'], pace['perDay'])
         goal_reports.append(dict(**goal, actual=actual, remaining=remaining, met=remaining==0, forecast=prediction, late=remaining>0 and (today>end or bool(prediction and date.fromisoformat(prediction)>end))))
     months = {}
     for issue in issues:
         closes = [e for e in issue['events'] if e['closed'] and day(e['at'], tz) <= today]
-        if closes and closed_at(issue, today, tz):
+        if closes and current_closed(issue):
             key = day(max(closes, key=lambda e: e['at'])['at'], tz).isoformat()[:7]
             months[key] = months.get(key, 0) + 1
     milestone_groups = {}
@@ -143,5 +155,8 @@ def report(data, selection, goals=None, now=None):
         if m:
             milestone_groups.setdefault((issue['repo'], m['id']), (m, []))[1].append(issue)
     milestones = [dict(repo=repo, title=m['title'], url=m['url'], due=m['dueOn'], forecast=forecast(group, today, tz)) for (repo, _), (m, group) in milestone_groups.items()]
+    history_issues = {i['id']:i for i in issues}
+    history_issues.update({i['id']:i for i in data.get('milestoneIssues',[]) if not repos or i['repo'] in repos})
+    missing_history = sum(missing_closed_history(i) for i in history_issues.values())
     missing = sum(numeric not in i['fields'] for i in scoped) if numeric else 0
-    return dict(today=today.isoformat(), timezone=tz, total=total, done=done, remaining=total-done, due=due.isoformat() if due else None, overdue=bool(due and today > due and total > done), burn=burn, velocity=velocity, progress=progress, monthly=[dict(month=k, count=v) for k,v in sorted(months.items())], milestones=milestones, goals=goal_reports, missingNumeric=missing, history='デモ履歴' if data.get('demo') else '現在のフィールド値による再構成（割当・ポイント・チェックポイントの過去値は未取得）', scope='Project内のissueを集計。milestone予測はProjectに登場するmilestone全体のissueを集計。')
+    return dict(today=today.isoformat(), timezone=tz, total=total, done=done, remaining=total-done, due=due.isoformat() if due else None, overdue=bool(due and today > due and total > done), burn=burn, velocity=velocity, progress=progress, monthly=[dict(month=k, count=v) for k,v in sorted(months.items())], milestones=milestones, goals=goal_reports, missingNumeric=missing, missingHistory=missing_history, history='デモ履歴' if data.get('demo') else '現在のフィールド値による再構成（割当・ポイント・チェックポイントの過去値は未取得）', scope='Project内のissueを集計。milestone予測はProjectに登場するmilestone全体のissueを集計。')

@@ -2,7 +2,11 @@
 
 2026-12-25 / Kiro Crew 0.17.0 / Node 24 / Python 3.12。
 
-最終の手元検証: Python 28テスト成功（ホスト署名を含む）、Playwright 2テスト成功、両UI build成功。
+最終の手元検証: Python 30テスト成功（ホスト署名を含む）、Playwright 4テスト成功、両UI build成功。
+独立確認後の修正: Iterationの適用先をバーンと4数値に限定して明記。
+空のIterationでも全体の進捗・月次・ロードマップ・全Iteration比較を保持する回帰テストを追加。
+events空のCLOSEDは現在stateで完了に計上し、過去値は不明、完了月は対象外、警告を表示。
+独立再現2件を含むPython 30テストが成功。
 CIではホストSDKがないため署名テスト1件を明示skipし、他のAPI境界テストは実行します。
 
 専用Projectの最終読取: issue件数は総6・完了2・残4。

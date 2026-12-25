@@ -28,6 +28,36 @@ class MetricsTests(unittest.TestCase):
         self.assertTrue(closed_at(issue,date(2026,12,15),'Asia/Tokyo'))
         self.assertFalse(closed_at(issue,date(2026,12,16),'Asia/Tokyo'))
 
+    def test_empty_iteration_only_scopes_burn(self):
+        base=report(DATA,SEL,now=NOW)
+        empty=report(DATA,{**SEL,'iteration':'empty'},now=NOW)
+        self.assertEqual((empty['total'],empty['done'],empty['remaining']),(0,0,0))
+        self.assertEqual(empty['velocity'],base['velocity'])
+        self.assertEqual(empty['progress'],base['progress'])
+        self.assertEqual(empty['monthly'],base['monthly'])
+        self.assertEqual(empty['milestones'],base['milestones'])
+        self.assertEqual(len(empty['velocity']),3)
+
+    def test_closed_without_events_has_current_state_but_unknown_history(self):
+        data=copy.deepcopy(DATA)
+        issue=data['issues'][5]
+        issue['events']=[]
+        self.assertEqual(issue['state'],'CLOSED')
+        self.assertIsNone(closed_at(issue,date(2026,12,15),'Asia/Tokyo'))
+        r=report(data,SEL,now=NOW)
+        self.assertEqual((r['done'],r['remaining']),(6,7))
+        self.assertEqual(sum(p['done'] for p in r['progress']),11)
+        self.assertEqual(r['missingHistory'],1)
+        self.assertTrue(all(p['remaining'] is None for p in r['burn']))
+        self.assertIsNone(r['velocity'][1]['value'])
+        self.assertEqual(sum(m['count'] for m in r['monthly']),10)
+        self.assertEqual(forecast(data['issues'],date(2026,12,25),'Asia/Tokyo')['remaining'],7)
+        self.assertEqual(forecast(data['issues'],date(2026,12,25),'Asia/Tokyo')['sample'],10)
+        self.assertIsNone(forecast(data['issues'],date(2026,12,25),'Asia/Tokyo')['date'])
+        self.assertIsNone(forecast([issue],date(2026,12,25),'Asia/Tokyo')['date'])
+        goal=dict(checkpoint=issue['fields']['checkpoint'],month='2027-01',amount=2)
+        self.assertIsNone(report(data,SEL,[goal],now=NOW)['goals'][0]['forecast'])
+
     def test_burn_count(self):
         r=report(DATA,SEL,now=NOW)
         self.assertEqual((r['total'],r['done'],r['remaining']), (13,6,7))

@@ -21,6 +21,12 @@
             "title": "12月 後半",
             "startDate": "2026-12-14",
             "duration": 14
+          },
+          {
+            "id": "empty",
+            "title": "次回（issueなし）",
+            "startDate": "2026-12-28",
+            "duration": 14
           }
         ],
         "completedIterations": [
