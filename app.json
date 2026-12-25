@@ -6,7 +6,7 @@
   "author": "imishinist",
   "license": "MIT",
   "minKiroCrewVersion": "0.17.0",
-  "ui": {"entry": "ui/dist/index.mjs", "pages": [{"route": "/apps/gh-projects-insights", "label": "Projects分析", "icon": "ChartNoAxesCombined"}]},
+  "ui": {"entry": "dist/index.mjs", "pages": [{"route": "/apps/gh-projects-insights", "label": "Projects分析", "icon": "ChartNoAxesCombined"}]},
   "backend": {"entryPoint": "backend/server.py", "type": "python", "port": "auto", "healthCheck": "/health", "routes": "/api/apps/gh-projects-insights"},
   "permissions": {"api": ["/apps/gh-projects-insights/api"], "network": true, "storage": true},
   "setup": {"onInstall": "cd ui && npm ci && npm run build", "onUpdate": "cd ui && npm ci && npm run build"}
