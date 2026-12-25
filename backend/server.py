@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -86,6 +87,7 @@ class Handler(BaseHTTPRequestHandler):
                 v = json.loads(raw)
                 if not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])',v['month']):
                     raise ValueError('月が不正です。')
+                date.fromisoformat(v['month']+'-01')
                 if type(v['amount']) is not int or not 0 <= v['amount'] <= 1000000:
                     raise ValueError('目標は0以上の整数です。')
                 for key in ('project','field','checkpoint'):

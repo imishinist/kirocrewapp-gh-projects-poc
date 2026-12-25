@@ -37,9 +37,12 @@ class ApiTests(unittest.TestCase):
 
     def test_invalid_goal(self):
         with patch.object(server,'authorized',return_value=True):
-            req=Request(self.url+'/api/goals',data=json.dumps({'month':'2026-13'}).encode())
-            with self.assertRaises(HTTPError) as e:urlopen(req)
-            self.assertEqual(e.exception.code,400)
+            for month in ('2026-13','0000-01'):
+                with self.subTest(month=month):
+                    body=dict(project='demo',field='checkpoint',checkpoint='更新',month=month,amount=3)
+                    req=Request(self.url+'/api/goals',data=json.dumps(body).encode())
+                    with self.assertRaises(HTTPError) as e:urlopen(req)
+                    self.assertEqual(e.exception.code,400)
 
     def test_demo_write_denied(self):
         with patch.object(server,'DEMO',True):

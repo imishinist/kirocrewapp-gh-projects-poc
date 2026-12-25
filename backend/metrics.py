@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta, timezone
 from math import ceil, isfinite
 from zoneinfo import ZoneInfo
+from calendar import monthrange
 
 
 def day(value, tz='Asia/Tokyo'):
@@ -49,7 +50,10 @@ def project_date(start, remaining, sample, rate):
     if count > 2600:
         return None
     while count:
-        start += timedelta(days=1)
+        try:
+            start += timedelta(days=1)
+        except OverflowError:
+            return None
         count -= start.weekday() < 5
     return start.isoformat()
 
@@ -121,8 +125,7 @@ def report(data, selection, goals=None, now=None):
         actual = group['monthly'].get(goal['month'], 0) if group else 0
         pace = group['forecast'] if group else dict(sample=0, perDay=0)
         start = date.fromisoformat(goal['month']+'-01')
-        next_month = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
-        end = next_month - timedelta(days=1)
+        end = start.replace(day=monthrange(start.year,start.month)[1])
         remaining = max(0, goal['amount'] - actual)
         prediction = project_date(max(today, start-timedelta(days=1)), remaining, pace['sample'], pace['perDay'])
         goal_reports.append(dict(**goal, actual=actual, remaining=remaining, met=remaining==0, forecast=prediction, late=remaining>0 and (today>end or bool(prediction and date.fromisoformat(prediction)>end))))
