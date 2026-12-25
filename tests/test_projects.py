@@ -55,6 +55,19 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual({m['id'] for m in result['milestones']}, {i['milestone']['id'] for i in self.merged['issues'] if i.get('milestone') and i['repo']==issue['repo']})
         self.assertEqual(self.merged, merge_projects([self.data]))
 
+    def test_flow_excludes_unobserved_number_not_issue_unset_values(self):
+        numeric='NUMBER:ストーリーポイント'
+        status=self.selection['statusField']
+        issue=dict(id='one',repo='demo/api',state='OPEN',fields={status:'Todo'})
+        observations=[dict(at=1,fields=[status],issues=[issue]),dict(at=2,fields=[status,numeric],issues=[issue])]
+        result=charts(self.merged,dict(self.selection,numeric=numeric),observations,'2026-12-25')
+        self.assertEqual(len(result['flow']),1)
+        self.assertEqual(result['flow'][0]['values'],{'Todo':0})
+        self.assertEqual(result['flowExcludedNumeric'],1)
+        self.assertIn('Number未観測',result['evidence'])
+        count_result=charts(self.merged,self.selection,observations,'2026-12-25')
+        self.assertEqual([p['values'] for p in count_result['flow']],[{'Todo':1},{'Todo':1}])
+
     def test_additive_migration_and_restart(self):
         with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
             path = Path(folder)/'test.db'

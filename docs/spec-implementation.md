@@ -1,8 +1,20 @@
 # spec.md対応記録 — 2026-12-26
 
-最終手元検証: Python39件中38成功・host署名SDK1skip、Playwright8件成功。
+最終手元検証: Python40件中39成功・host署名SDK1skip、Playwright9件成功。
 TypeScript/ESM build、独立preview build成功。npm auditは問題0。
-実build成果物は661.05 kB。独立artifact試験と実host統合を区別する。
+実build成果物は661.59 kB。独立artifact試験と実host統合を区別する。
+
+## 独立確認の2再現への修正
+
+- Aのepic保存1600ms→B→A→milestone保存50msの回帰を追加。
+  修正前は最後のm2がm1へ戻ることを確認。project別の最新値を即時保持し、
+  設定/選択のPOSTを同じproject内で直列化。古い応答で最新値を上書きしない。
+  修正後は最大同時POST1、最新epic/m2を保持し、再読込後も一致。
+- Number自体がsnapshot.fieldsにない過去のCFD点を除外し、除外数を表示。
+  修正前はTodo=0の点が残ることを確認。修正後はその点だけ除外。
+  観測済みNumberのissue単位未設定=0、件数モードは維持する回帰も成功。
+
+この修正でhost導入を再試行していない。実hostの未確認範囲は下記のまま。
 
 正本はユーザーrepoの未追跡spec.md。読取のみで、変更・移動・git追加なし。
 既存の検証記録は以前の6指標の記録として保持する。

@@ -119,8 +119,12 @@ def charts(data, selection, observations, now=None):
         row['planned'] = sum(weight(i, numeric) for i in first['issues'] if i['fields'].get(iteration_field) == it['id'] and (not selection['repos'] or i.get('repo') in selection['repos'])) if first else None
         row['plannedAt'] = first['at'] if first else None
     flow = []
+    flow_excluded_numeric = 0
     for observation in observations:
         if not selection.get('statusField') or selection['statusField'] not in observation.get('fields', []):
+            continue
+        if numeric and numeric not in observation.get('fields', []):
+            flow_excluded_numeric += 1
             continue
         counts = {}
         for issue in observation['issues']:
@@ -131,5 +135,5 @@ def charts(data, selection, observations, now=None):
         flow.append(dict(at=datetime.fromtimestamp(observation['at'], timezone.utc).isoformat(), values=counts))
     return dict(report=result, currentIteration=selection['iteration'], epics=epics, epic=epic, milestones=list(milestones.values()), milestone=milestone,
                 epicBurn=series([i for i in issues if (i['fields'].get(enum) or '未設定') == epic]) if enum else [],
-                releaseBurn=series([i for i in data.get('milestoneIssues', issues) if (i.get('milestone') or {}).get('id') == milestone and i['repo'] == milestone_repo]) if milestone else [], flow=flow,
-                evidence='バーンは現在の割当・数値による再構成。予定は開始日観測の参考値で、計画確定値ではありません。Statusは同期時の実測のみ。観測前・観測間は不明。リリースは指定repoのmilestone全体。数値未取得のissueがある期間は不明。')
+                releaseBurn=series([i for i in data.get('milestoneIssues', issues) if (i.get('milestone') or {}).get('id') == milestone and i['repo'] == milestone_repo]) if milestone else [], flow=flow, flowExcludedNumeric=flow_excluded_numeric,
+                evidence='バーンは現在の割当・数値による再構成。予定は開始日観測の参考値で、計画確定値ではありません。Statusは同期時の実測のみ。観測前・観測間は不明。リリースは指定repoのmilestone全体。数値未取得のissueがある期間は不明。'+(f' CFDのNumber未観測: {flow_excluded_numeric}点は不明として除外。' if flow_excluded_numeric else ''))

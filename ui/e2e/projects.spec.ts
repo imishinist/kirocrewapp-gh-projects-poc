@@ -73,3 +73,42 @@ test('all five library graphs render observed fixture data',async({page})=>{
  await page.setViewportSize({width:390,height:844})
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true)
 })
+
+test('A to B to A keeps latest choices and serializes delayed saves',async({page})=>{
+ const demo=await (await page.request.get('/api/project-report?id=demo')).json()
+ demo.milestones=[{id:'m1',title:'Release 1'},{id:'m2',title:'Release 2'}]
+ const initial={name:'A',id:'A',sources:[{owner:'owner',kind:'user',number:1}],iterationField:'ITERATION:Sprint',enum:'SINGLE_SELECT:チェックポイント',epic:demo.epics[0],milestone:'m1'}
+ let saved=[initial,{...initial,id:'B',name:'B'}]
+ const posts:any[]=[];let active=0,maxActive=0
+ await page.route('**/api/projects',async route=>{
+  if(route.request().method()==='GET'){await route.fulfill({json:{projects:saved}});return}
+  const value=route.request().postDataJSON();posts.push(value);active++;maxActive=Math.max(maxActive,active)
+  await new Promise(resolve=>setTimeout(resolve,posts.length===1?1600:50))
+  saved=saved.map(p=>p.id===value.id?value:p);active--
+  await route.fulfill({json:value})
+ })
+ await page.route('**/api/project-report?**',async route=>{
+  const q=new URL(route.request().url()).searchParams,p=saved.find(p=>p.id===q.get('id'))||initial
+  const selection=JSON.parse(q.get('selection')||'{}')
+  await route.fulfill({json:{...demo,epic:selection.epic||p.epic,milestone:selection.milestone||p.milestone}})
+ })
+ await page.goto('/e2e/interactive.html')
+ const project=page.getByRole('combobox',{name:'プロジェクト',exact:true}),epic=page.getByRole('combobox',{name:'epic',exact:true}),milestone=page.getByRole('combobox',{name:'マイルストーン',exact:true})
+ await expect(project).toHaveValue('A')
+ const latestEpic=demo.epics.at(-1)
+ await epic.selectOption(latestEpic)
+ await expect.poll(()=>posts.length).toBe(1)
+ await project.selectOption('B')
+ await expect(epic).toHaveValue(initial.epic)
+ await project.selectOption('A')
+ await expect(milestone).toHaveValue('m1')
+ const immediateEpic=await epic.inputValue()
+ await milestone.selectOption('m2')
+ await expect.poll(()=>posts.length===2&&active===0?saved[0].milestone:'pending').toBe('m2')
+ expect(immediateEpic).toBe(latestEpic)
+ expect(posts[1]).toMatchObject({id:'A',epic:latestEpic,milestone:'m2'})
+ expect(maxActive).toBe(1)
+ await page.reload()
+ await expect(epic).toHaveValue(latestEpic)
+ await expect(milestone).toHaveValue('m2')
+})
