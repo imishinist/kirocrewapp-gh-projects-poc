@@ -2,6 +2,33 @@
 
 仕事向けの日本語Kiro Crew App。複数repoをissue node IDで束ねます。
 
+## 論理projectとダッシュボード
+
+設定画面の左からprojectを作成します。名称とGitHub ProjectsのURLを設定し、
+「フィールドを読取」でiteration・Number・epic・Statusの候補を読み込みます。
+GitHub Projectsは複数指定できます。関連repoのURLも複数保存できます。
+スプリント期間は日数で指定でき、空欄ではGitHubのiteration期間を使います。
+マイルストーンは指定repoの全milestoneを読み取ります（空のものを含む）。
+
+右上でprojectを切り替え、Rechartsの5グラフを表示します。
+iterationバーン・epicバーン・リリースバーン・予定/完了ベロシティ・累積フローです。
+epicとmilestoneの選択、project設定はSQLiteに保存します。
+既存の目標・cache・snapshotは保持し、以前の6指標も「以前の指標」から開けます。
+
+複数Projectsの同名・同種類のfieldを共通化します。
+iterationは名前・開始日・期間が同じ場合だけまとめます。
+同じissueはnode IDで一度だけ数え、field値の競合は設定順の最初を使い警告します。
+Sourcesを変更した場合は別の観測系列になります。以前の観測は削除しません。
+
+**過去の予定とStatusを作りません。** 予定の棒は開始日の最初の観測を参考値とし、
+計画確定値ではありません。観測がない場合は不明です。
+Statusは同期時の観測だけを表示します。観測前・観測間の変更は不明です。
+epic/iterationバーンは現在の割当・数値を使う再構成です。
+リリースは指定repoのmilestone全issueを対象にし、Number未取得があれば不明です。
+自動日次収集は行いません。5分cacheが切れた後の読込で観測を追加します。
+
+要件ごとの実装・試験・未確認は [spec対応記録](docs/spec-implementation.md) を参照してください。
+
 ## できること
 
 1. Iterationフィールド・Iteration・件数/任意Numberを選ぶ、営業日のバーンダウン。

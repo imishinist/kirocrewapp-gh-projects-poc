@@ -1,5 +1,6 @@
 """Loopback-only server. Live API requires the gateway's signed proxy."""
 import json
+import hashlib
 import os
 import re
 import sys
@@ -9,9 +10,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from backend.github import GitHubError, fetch_project, resolve
+from backend.github import GitHubError, fetch_project, resolve, fetch_repository_milestones
 from backend.metrics import report
 from backend.store import Store
+from backend.projects import validate, merge_projects, charts
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = '--demo' in sys.argv
@@ -62,6 +64,50 @@ class Handler(BaseHTTPRequestHandler):
             path = parsed.path.removeprefix('/api')
             if DEMO and method != 'GET':
                 return self.send(403, {'error':'公開デモは読取専用です。'})
+            q = {k:v[-1] for k,v in parse_qs(parsed.query).items()}
+            if path == '/projects':
+                if method == 'GET':
+                    return self.send(200, {'projects': STORE.projects()})
+                value = validate(json.loads(raw))
+                STORE.save_project(value)
+                return self.send(200, value)
+            if path in ('/catalog', '/project-report') and method == 'GET':
+                if path == '/catalog':
+                    value = validate(dict(name='catalog', sources=json.loads(q.get('sources', '[]'))))
+                else:
+                    value = next((v for v in STORE.projects() if v['id'] == q.get('id')), None)
+                    if value is None and q.get('id') != 'demo':
+                        return self.send(404, {'error':'projectが見つかりません。'})
+                    if value is None:
+                        value = dict(id='demo', name='デモ', sources=[], iterationField='ITERATION:Sprint', enum='SINGLE_SELECT:チェックポイント', statusField='')
+                demo = value['id'] == 'demo' or DEMO
+                if demo:
+                    data = merge_projects([json.loads((ROOT/'fixtures/demo.json').read_text())])
+                    packet = dict(data=data, stale=False, syncedAt=None)
+                    observations = []
+                else:
+                    key = 'logical:' + hashlib.sha256(json.dumps(value['sources'], sort_keys=True).encode()).hexdigest()
+                    def load_logical():
+                        parts = []
+                        for source in value['sources']:
+                            parts.append(fetch_project(resolve(source['owner'], source['number'], source['kind'])))
+                        return merge_projects(parts)
+                    packet = STORE.sync(key, load_logical)
+                    data = packet['data']
+                    observations = STORE.observations(key)
+                if path == '/catalog':
+                    return self.send(200, packet)
+                selection = dict(value, **json.loads(q.get('selection', '{}')))
+                if value.get('milestoneRepo') and not demo:
+                    repo = value['milestoneRepo'].removeprefix('https://github.com/').rstrip('/')
+                    milestone_packet = STORE.sync('repo-milestones:'+repo, lambda:fetch_repository_milestones(repo))
+                    known = {i['id']:i for i in data['issues']}
+                    data = dict(data, milestoneCatalog=milestone_packet['data']['milestones'], milestoneIssues=[known.get(i['id'], i) for i in milestone_packet['data']['issues']])
+                    packet = dict(packet, data=data)
+                    if milestone_packet['stale']:
+                        packet.update(stale=True, warning='マイルストーンは前回の同期値です。')
+                computed = charts(data, selection, observations, '2026-12-25T12:00:00+09:00' if demo else None)
+                return self.send(200, dict(**packet, **computed, observations=observations))
             if path == '/report' and method == 'GET':
                 q = {k:v[-1] for k,v in parse_qs(parsed.query).items()}
                 selection = json.loads(q.get('selection','{}'))

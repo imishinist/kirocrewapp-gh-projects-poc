@@ -26,6 +26,27 @@ class ApiTests(unittest.TestCase):
     def test_health(self):
         self.assertEqual(json.load(urlopen(self.url+'/health')),{'status':'ok'})
 
+    def test_logical_project_api_and_restart(self):
+        from urllib.parse import urlencode
+        with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
+            path = Path(folder)/'projects.db'
+            with patch.object(server,'authorized',return_value=True), patch.object(server,'STORE',Store(path)):
+                config = dict(name='project A', sources=[dict(owner='owner',number=1,kind='user')], iterationField='ITERATION:Sprint', enum='SINGLE_SELECT:チェックポイント')
+                saved = json.load(urlopen(Request(self.url+'/api/projects', data=json.dumps(config).encode())))
+                server.STORE = Store(path)
+                self.assertEqual(json.load(urlopen(self.url+'/api/projects'))['projects'][0], saved)
+                data = json.loads((server.ROOT/'fixtures/demo.json').read_text())
+                with patch.object(server,'fetch_project',return_value=data), patch.object(server,'resolve',return_value='test'):
+                    response = json.load(urlopen(self.url+'/api/project-report?'+urlencode({'id':saved['id']}), timeout=3))
+                    self.assertIn('epicBurn',response)
+                    self.assertEqual(len(response['observations']),1)
+                    self.assertEqual(response['data']['issues'][0]['id'],data['issues'][0]['id'])
+                demo = json.load(urlopen(self.url+'/api/project-report?id=demo'))
+                self.assertTrue(demo['data']['demo'])
+                with self.assertRaises(HTTPError) as e:
+                    urlopen(Request(self.url+'/api/projects',data=b'{"name":"bad","sources":[]}'))
+                self.assertEqual(e.exception.code,400)
+
     def test_unsigned_denied(self):
         with self.assertRaises(HTTPError) as e:urlopen(self.url+'/api/report')
         self.assertEqual(e.exception.code,401)

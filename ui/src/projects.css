@@ -1,0 +1,10 @@
+.gpi .project-settings{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px}
+.gpi .project-settings aside{display:flex;flex-direction:column;gap:10px}
+.gpi .project-settings form>label{margin-bottom:16px}
+.gpi textarea{font:inherit;min-height:90px;padding:10px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;width:100%;resize:vertical}
+.gpi .chart{height:270px;width:100%;min-width:0;margin-top:18px}
+.gpi .chart svg{max-height:none}
+.gpi .chart .recharts-default-tooltip{color:#172b4d}
+.gpi .chart text{fill:var(--muted)}
+.gpi .grid>section{min-width:0}
+@media(max-width:800px){.gpi .project-settings{grid-template-columns:1fr}.gpi .project-settings aside{flex-direction:row;flex-wrap:wrap}.gpi header{gap:12px;flex-wrap:wrap}}

@@ -1,9 +1,14 @@
 import React, {useState,useEffect,useRef} from 'react'
+import Projects from './Projects'
 type Api={get(path:string):Promise<any>;post(path:string,body:unknown):Promise<any>}
 type Field={id:string;name:string;dataType:string;configuration?:{iterations:any[];completedIterations:any[]}}
 const fmt=(v:any)=>v===null||v===undefined?'予測不可':String(v)
 function Bars({rows,label,value}:{rows:any[];label:string;value:string}){const max=Math.max(1,...rows.map(r=>r[value]));return <div className="bars">{rows.length?rows.map((r,n)=><div className="barrow" key={n}><span>{r[label]}</span><div><i style={{width:`${r[value]/max*100}%`}}/></div><strong>{r[value]===null?'不明':r[value]}</strong></div>):<p>データがありません。</p>}</div>}
-export default function App({api,base,preview=false}:{api:Api;base:string;preview?:boolean}){
+export default function App(props:{api:Api;base:string;preview?:boolean}){
+ const [legacy,setLegacy]=useState(new URLSearchParams(window.location.search).has('legacy'))
+ return <><div className="gpi" style={{minHeight:0,paddingBottom:0}}><button onClick={()=>setLegacy(!legacy)}>{legacy?'ダッシュボードへ':'以前の指標'}</button></div>{legacy?<LegacyApp {...props}/>:<Projects {...props}/>}</>
+}
+function LegacyApp({api,base,preview=false}:{api:Api;base:string;preview?:boolean}){
  const [demo,setDemo]=useState(true),[owner,setOwner]=useState('imishinist'),[number,setNumber]=useState('13'),[kind,setKind]=useState('user')
  const [source,setSource]=useState({demo:true,owner:'imishinist',number:'13',kind:'user'})
  const [selection,setSelection]=useState({iterationField:'',iteration:'',numeric:'',enum:'',timezone:'Asia/Tokyo',repos:[] as string[]})

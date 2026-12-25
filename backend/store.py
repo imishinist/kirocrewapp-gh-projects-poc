@@ -17,11 +17,20 @@ class Store:
             db.executescript('''CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, at REAL, value TEXT);
                 CREATE TABLE IF NOT EXISTS snapshots (project TEXT, at REAL, value TEXT);
                 CREATE TABLE IF NOT EXISTS goals (project TEXT, field TEXT, checkpoint TEXT, month TEXT, amount INTEGER,
-                PRIMARY KEY(project,field,checkpoint,month));''')
+                PRIMARY KEY(project,field,checkpoint,month));
+                CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, value TEXT NOT NULL);''')
         Path(path).chmod(0o600)
 
     def connect(self):
         return sqlite3.connect(self.path, timeout=10)
+
+    def projects(self):
+        with self.connect() as db:
+            return [json.loads(row[0]) for row in db.execute('SELECT value FROM projects ORDER BY rowid')]
+
+    def save_project(self, value):
+        with self.connect() as db:
+            db.execute('INSERT INTO projects VALUES(?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value', (value['id'], json.dumps(value)))
 
     def cached(self, key):
         with self.connect() as db:
@@ -69,4 +78,8 @@ class Store:
     def observations(self, project):
         with self.connect() as db:
             rows = db.execute('SELECT at,value FROM snapshots WHERE project=? ORDER BY at DESC LIMIT 1000', (project,)).fetchall()
-        return [dict(at=at, issues=[dict(id=i['id'], fields=i['fields'], state=i['state']) for i in json.loads(value)['issues']]) for at, value in reversed(rows)]
+        result = []
+        for at, value in reversed(rows):
+            data = json.loads(value)
+            result.append(dict(at=at, fields=[f['id'] for f in data.get('fields', [])], issues=[dict(id=i['id'], fields=i['fields'], state=i['state'], repo=i.get('repo', '')) for i in data['issues']]))
+        return result

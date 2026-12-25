@@ -129,3 +129,27 @@ def fetch_project(project_id):
             issue['events'] = [dict(at=e['createdAt'], closed=e['__typename'] == 'ClosedEvent') for e in pages(lambda cursor: graphql(EVENTS, id=issue['id'], cursor=cursor)['node']['timelineItems'])]
             milestone_issues[issue['id']] = issue
     return dict(id=project_id, title=first['title'], url=first['url'], fields=fields, issues=list(issues.values()), milestoneIssues=list(milestone_issues.values()), omitted=omitted, demo=False)
+
+
+def fetch_repository_milestones(repo):
+    """Read all milestones of the configured repository, including empty ones."""
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo):
+        raise ValueError('repo')
+    owner, name = repo.split('/')
+    query = '''query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){
+      milestones(first:100,after:$cursor){nodes{id title dueOn url state}
+      pageInfo{hasNextPage endCursor}}}}'''
+    def load(cursor):
+        repository = graphql(query, owner=owner, name=name, cursor=cursor)['repository']
+        if not repository:
+            raise GitHubError('マイルストーンのrepoを読み取れません。')
+        return repository['milestones']
+    milestones = list(pages(load))
+    issues = {}
+    for milestone in milestones:
+        for issue in pages(lambda cursor: graphql(MILESTONE, id=milestone['id'], cursor=cursor)['node']['issues']):
+            issue['repo'] = issue.pop('repository')['nameWithOwner']
+            issue['fields'] = {}
+            issue['events'] = [dict(at=e['createdAt'], closed=e['__typename']=='ClosedEvent') for e in pages(lambda cursor: graphql(EVENTS, id=issue['id'], cursor=cursor)['node']['timelineItems'])]
+            issues[issue['id']] = issue
+    return dict(milestones=milestones, issues=list(issues.values()))
