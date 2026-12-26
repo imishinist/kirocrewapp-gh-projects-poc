@@ -69,8 +69,8 @@ def merge_projects(packets):
     return dict(id='logical', title=' / '.join(p['title'] for p in packets), url='', demo=all(p.get('demo') for p in packets), fields=list(fields.values()), issues=list(issues.values()), milestoneIssues=list(milestone_issues.values()), omitted=sum(p.get('omitted', 0) for p in packets), warnings=sorted(set(warnings)))
 
 
-def epic_series(group, iterations, today, tz, numeric):
-    """Reconstruct today's epic/Number assignments, never historic scope changes."""
+def burndown_series(group, iterations, today, tz, numeric):
+    """Reconstruct current scope/Number assignments, never historic scope changes."""
     rows, baseline = [], 0
     for it in iterations:
         start = day(it['startDate'])
@@ -135,19 +135,6 @@ def charts(data, selection, observations, now=None):
     milestones.update({m['id']:m for m in data.get('milestoneCatalog', [])})
     milestone = selection.get('milestone') or next(iter(milestones), '')
 
-    def series(group):
-        rows = []
-        for it in iterations:
-            end = min(today, day(it['startDate']) + timedelta(days=it['duration'] - 1))
-            if day(it['startDate']) > today:
-                rows.append(dict(title=it['title'], remaining=None, completed=None))
-                continue
-            known = not any(closed_at(i, end, tz) is None or (numeric and numeric not in i['fields']) for i in group)
-            remaining = sum(weight(i, numeric) for i in group if day(i['createdAt'], tz) <= end and not closed_at(i, end, tz)) if known else None
-            complete = sum(weight(i, numeric) for i in group if closed_at(i, end, tz) and any(e['closed'] and day(it['startDate']) <= day(e['at'], tz) <= end for e in i['events'])) if known else None
-            rows.append(dict(title=it['title'], remaining=remaining, completed=-complete if complete is not None else None))
-        return rows
-
     # shortcut: only observations actually taken on iteration day one qualify as plans.
     # Upgrade to a dedicated start-of-sprint capture job for reliable planned values.
     for row, it in zip(result['velocity'], iterations):
@@ -172,6 +159,6 @@ def charts(data, selection, observations, now=None):
             counts[status] = counts.get(status, 0) + weight(issue, numeric)
         flow.append(dict(at=datetime.fromtimestamp(observation['at'], timezone.utc).isoformat(), values=counts))
     return dict(report=result, currentIteration=selection['iteration'], epics=epics, epic=epic, milestones=list(milestones.values()), milestone=milestone,
-                epicBurn=epic_series([i for i in issues if (i['fields'].get(enum) or '未設定') == epic], iterations, today, tz, numeric) if enum else [],
-                releaseBurn=series([i for i in data.get('milestoneIssues', issues) if (i.get('milestone') or {}).get('id') == milestone and i['repo'] == milestone_repo]) if milestone else [], flow=flow, flowExcludedNumeric=flow_excluded_numeric,
-                evidence='バーンは現在の割当・数値による再構成。予定は開始日観測の参考値で、計画確定値ではありません。Statusは同期時の実測のみ。観測前・観測間は不明。リリースは指定repoのmilestone全体。数値未取得のissueがある期間は不明。'+(f' CFDのNumber未観測: {flow_excluded_numeric}点は不明として除外。' if flow_excluded_numeric else ''))
+                epicBurn=burndown_series([i for i in issues if (i['fields'].get(enum) or '未設定') == epic], iterations, today, tz, numeric) if enum else [],
+                releaseBurn=burndown_series([i for i in data.get('milestoneIssues', data['issues']) if (i.get('milestone') or {}).get('id') == milestone and i['repo'] == milestone_repo], iterations, today, tz, numeric) if milestone else [], flow=flow, flowExcludedNumeric=flow_excluded_numeric,
+                evidence='バーンは現在の割当・数値による再構成。予定は開始日観測の参考値で、計画確定値ではありません。Statusは同期時の実測のみ。観測前・観測間は不明。リリースは指定repoの現在のmilestone所属・Numberで全体を再構成。過去のmilestone割当・Number変更は不明。数値未取得のissueがある期間は不明。'+(f' CFDのNumber未観測: {flow_excluded_numeric}点は不明として除外。' if flow_excluded_numeric else ''))

@@ -61,7 +61,10 @@ class DemoFixtureTests(unittest.TestCase):
                     self.assertEqual(len(self.result(numeric,epic=epic)['epicBurn']),6)
                 for milestone in r['milestones']:
                     release = self.result(numeric,milestone=milestone['id'])['releaseBurn']
-                    self.assertTrue(any(v['completed'] is not None and v['completed']<0 for v in release))
+                    self.assertTrue(any(v['completed'] is not None and v['completed']>0 for v in release))
+                    self.assertTrue(any(v['added'] is not None and v['added']>0 for v in release))
+                    self.assertTrue(all(v['source']=='reconstructed' for v in release))
+                    self.assertIsNone(release[-1]['remaining'])
                 empty = self.result(numeric,iteration='demo-i6')
                 self.assertEqual(empty['report']['total'],0)
                 self.assertEqual(empty['flow'],r['flow'])

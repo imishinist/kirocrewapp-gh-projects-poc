@@ -173,3 +173,54 @@ class BurndownFeedbackTests(unittest.TestCase):
         result=charts(self.data,self.selection,[dict(at=stamp,fields=['epic','points'],issues=observed)],'2026-12-28')
         self.assertEqual(result['epicBurn'],self.rows())
         self.assertIn('再構成',result['evidence'])
+
+
+class ReleaseBurndownTests(BurndownFeedbackTests):
+    """Release keeps the epic numeric contract, including unknowns and reopening."""
+    def setUp(self):
+        super().setUp()
+        self.milestone = dict(id='release', title='Release', url='', dueOn=None)
+        for issue in self.data['issues']:
+            issue['milestone'] = self.milestone
+        self.selection.update(milestone='release', milestoneRepo='https://github.com/demo/api')
+
+    def rows(self, numeric='points', now='2026-12-28'):
+        return charts(self.data, dict(self.selection, numeric=numeric), [], now)['releaseBurn']
+
+    def test_same_scope_is_identical_to_epic_and_iteration_selection_does_not_filter(self):
+        for numeric in ('', 'points'):
+            result = charts(self.data, dict(self.selection, numeric=numeric, iteration='i3'), [], '2026-12-28')
+            self.assertEqual(result['releaseBurn'], result['epicBurn'])
+            self.assertEqual(result['releaseBurn'], self.rows(numeric))
+
+    def test_repo_milestone_and_project_external_scope(self):
+        expected = self.rows()
+        filtered = charts(self.data, dict(self.selection, repos=['https://github.com/demo/other']), [], '2026-12-28')
+        self.assertEqual(filtered['releaseBurn'], expected)
+        wrong_milestone = copy.deepcopy(self.data['issues'][3])
+        wrong_milestone.update(id='other-milestone', milestone=dict(self.milestone, id='other'))
+        wrong_repo = copy.deepcopy(self.data['issues'][3])
+        wrong_repo.update(id='other-repo', repo='demo/other')
+        self.data['milestoneIssues'] = copy.deepcopy(self.data['issues']) + [wrong_milestone, wrong_repo]
+        self.assertEqual(self.rows(), expected)
+        outside = copy.deepcopy(self.data['issues'][3])
+        outside.update(id='not-in-project', fields={'points':6})
+        self.data['milestoneIssues'].append(outside)
+        # Project repo filters do not narrow the configured release repository.
+        result = charts(self.data, dict(self.selection, repos=['https://github.com/demo/other']), [], '2026-12-28')
+        self.assertEqual([(r['added'],r['completed'],r['baseline'],r['remaining']) for r in result['releaseBurn']],
+                         [(9,4,-9,15),(2,5,-11,12),(0,2,-11,10)])
+        outside['fields'] = {}
+        rows = self.rows()
+        self.assertIsNone(rows[0]['added'])
+        self.assertTrue(all(r['remaining'] is None and r['baseline'] is None for r in rows))
+        self.assertEqual([r['remaining'] for r in self.rows('')], [4,4,3])
+
+    def test_current_milestone_is_not_replaced_by_old_observations(self):
+        from datetime import datetime, timezone
+        observed = copy.deepcopy(self.data['issues'])
+        for issue in observed:
+            issue['milestone'] = dict(self.milestone, id='old')
+        stamp = datetime(2026,12,7,tzinfo=timezone.utc).timestamp()
+        result = charts(self.data, self.selection, [dict(at=stamp,fields=['epic','points'],issues=observed)], '2026-12-28')
+        self.assertEqual(result['releaseBurn'], self.rows())
