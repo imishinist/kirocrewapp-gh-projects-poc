@@ -1,0 +1,19 @@
+{
+  "id": "feedback", "title": "Burndown feedback fixture", "demo": true, "omitted": 0, "warnings": [],
+  "fields": [
+    {"id":"sprint","name":"Sprint","dataType":"ITERATION","configuration":{"iterations":[
+      {"id":"i1","title":"I1","startDate":"2026-12-07","duration":7},
+      {"id":"i2","title":"I2","startDate":"2026-12-14","duration":7},
+      {"id":"i3","title":"I3","startDate":"2026-12-21","duration":7}
+    ],"completedIterations":[]}},
+    {"id":"points","name":"Number","dataType":"NUMBER"},
+    {"id":"epic","name":"Epic","dataType":"SINGLE_SELECT","options":[{"name":"Example"}]}
+  ],
+  "issues": [
+    {"id":"base4","repo":"demo/api","createdAt":"2026-12-01","state":"CLOSED","fields":{"sprint":"i1","epic":"Example","points":4},"events":[{"at":"2026-12-09T03:00:00Z","closed":true}]},
+    {"id":"base5","repo":"demo/api","createdAt":"2026-12-01","state":"CLOSED","fields":{"sprint":"i1","epic":"Example","points":5},"events":[{"at":"2026-12-15T03:00:00Z","closed":true}]},
+    {"id":"base1","repo":"demo/api","createdAt":"2026-12-01","state":"OPEN","fields":{"sprint":"i1","epic":"Example","points":1},"events":[]},
+    {"id":"add3","repo":"demo/api","createdAt":"2026-12-10","state":"OPEN","fields":{"sprint":"i1","epic":"Example","points":3},"events":[]},
+    {"id":"add2","repo":"demo/api","createdAt":"2026-12-17","state":"CLOSED","fields":{"sprint":"i2","epic":"Example","points":2},"events":[{"at":"2026-12-23T03:00:00Z","closed":true}]}
+  ]
+}

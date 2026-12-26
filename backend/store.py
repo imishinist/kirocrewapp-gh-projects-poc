@@ -1,0 +1,85 @@
+import json
+import sqlite3
+import time
+import threading
+from pathlib import Path
+
+
+class Store:
+    def __init__(self, path):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).parent.chmod(0o700)
+        self.path = str(path)
+        self.sync_lock = threading.Lock()
+        self.retry_after = {}
+        self.failures = {}
+        with self.connect() as db:
+            db.executescript('''CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, at REAL, value TEXT);
+                CREATE TABLE IF NOT EXISTS snapshots (project TEXT, at REAL, value TEXT);
+                CREATE TABLE IF NOT EXISTS goals (project TEXT, field TEXT, checkpoint TEXT, month TEXT, amount INTEGER,
+                PRIMARY KEY(project,field,checkpoint,month));
+                CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, value TEXT NOT NULL);''')
+        Path(path).chmod(0o600)
+
+    def connect(self):
+        return sqlite3.connect(self.path, timeout=10)
+
+    def projects(self):
+        with self.connect() as db:
+            return [json.loads(row[0]) for row in db.execute('SELECT value FROM projects ORDER BY rowid')]
+
+    def save_project(self, value):
+        with self.connect() as db:
+            db.execute('INSERT INTO projects VALUES(?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value', (value['id'], json.dumps(value)))
+
+    def cached(self, key):
+        with self.connect() as db:
+            row = db.execute('SELECT at,value FROM cache WHERE key=?', (key,)).fetchone()
+        return (row[0], json.loads(row[1])) if row else None
+
+    def sync(self, key, load, ttl=300):
+        # Keep health requests responsive while coalescing expensive syncs.
+        with self.sync_lock:
+            return self._sync(key, load, ttl)
+
+    def _sync(self, key, load, ttl):
+        cached = self.cached(key)
+        if cached and time.time() - cached[0] < ttl:
+            return dict(data=cached[1], syncedAt=cached[0], stale=False)
+        if self.retry_after.get(key, 0) > time.time():
+            if cached:
+                return dict(data=cached[1], syncedAt=cached[0], stale=True, warning='同期失敗。前回データを表示。5分の待機後に再試行します。')
+            raise self.failures[key]
+        try:
+            value = load()
+        except Exception as exc:
+            self.retry_after[key] = time.time() + 300
+            self.failures[key] = exc
+            if cached:
+                return dict(data=cached[1], syncedAt=cached[0], stale=True, warning='同期失敗。前回データを表示。5分の待機後に再試行します。')
+            raise
+        self.retry_after.pop(key, None)
+        self.failures.pop(key, None)
+        now = time.time()
+        with self.connect() as db:
+            # Only a complete fetch may replace the cache and create a snapshot.
+            db.execute('INSERT OR REPLACE INTO cache VALUES(?,?,?)', (key, now, json.dumps(value)))
+            db.execute('INSERT INTO snapshots VALUES(?,?,?)', (key, now, json.dumps(value)))
+        return dict(data=value, syncedAt=now, stale=False)
+
+    def goals(self, project, field):
+        with self.connect() as db:
+            return [dict(checkpoint=r[0], month=r[1], amount=r[2]) for r in db.execute('SELECT checkpoint,month,amount FROM goals WHERE project=? AND field=? ORDER BY month', (project,field))]
+
+    def save_goal(self, project, field, checkpoint, month, amount):
+        with self.connect() as db:
+            db.execute('INSERT OR REPLACE INTO goals VALUES(?,?,?,?,?)', (project,field,checkpoint,month,amount))
+
+    def observations(self, project):
+        with self.connect() as db:
+            rows = db.execute('SELECT at,value FROM snapshots WHERE project=? ORDER BY at DESC LIMIT 1000', (project,)).fetchall()
+        result = []
+        for at, value in reversed(rows):
+            data = json.loads(value)
+            result.append(dict(at=at, fields=[f['id'] for f in data.get('fields', [])], issues=[dict(id=i['id'], fields=i['fields'], state=i['state'], repo=i.get('repo', '')) for i in data['issues']]))
+        return result
