@@ -1,10 +1,24 @@
 import {test,expect} from '@playwright/test'
+import {readFile} from 'node:fs/promises'
+import {build} from 'esbuild'
 test('manifest entry builds, imports and renders inside the API provider',async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
+ // Import the production bytes unchanged, without Vite's NODE_ENV transform.
+ const runtime=await build({entryPoints:['e2e/runtime.tsx'],bundle:true,write:false,format:'esm',platform:'browser',define:{'process.env.NODE_ENV':'"production"'}})
+ const imports=Object.fromEntries(['react','react-dom','react-dom/client','react/jsx-runtime','@kirocrew/app-sdk'].map(name=>[name,'/runtime.mjs']))
+ await page.route('**/runtime.mjs',route=>route.fulfill({contentType:'text/javascript',body:runtime.outputFiles[0].text}))
+ let rawImports=0
+ await page.route(/\/dist\/index\.mjs(?:\?.*)?$/,async route=>{rawImports++;await route.fulfill({contentType:'text/javascript',body:await readFile('dist/index.mjs','utf8')})})
+ await page.route('**/e2e/artifact.html',async route=>{
+  const html=(await readFile('e2e/artifact.html','utf8')).replace("import manifest from '../../app.json';",'const manifest='+await readFile('../app.json','utf8')+';')
+  await route.fulfill({contentType:'text/html',body:html.replace('<script type="module">',`<script type="importmap">${JSON.stringify({imports})}</script><script type="module">`)})
+ })
  await page.goto('/e2e/artifact.html')
- await expect(page.getByRole('heading',{name:'Projects分析',exact:true})).toBeVisible()
+ expect(await page.evaluate(()=>typeof (globalThis as any).process)).toBe('undefined')
+ await expect(page.getByRole('heading',{name:'Projects分析',exact:true})).toBeVisible().catch(error=>{throw new Error(JSON.stringify(errors)+': '+error.message)})
  await expect(page.getByRole('heading',{name:'バーンダウン',exact:true})).toBeVisible()
  expect(errors).toEqual([])
+ expect(rawImports).toBe(1)
 })
 test('logical dashboard renders library charts and honest unknowns',async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
