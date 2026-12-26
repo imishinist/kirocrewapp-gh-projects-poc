@@ -79,12 +79,13 @@ class Handler(BaseHTTPRequestHandler):
                     if value is None and q.get('id') != 'demo':
                         return self.send(404, {'error':'projectが見つかりません。'})
                     if value is None:
-                        value = dict(id='demo', name='デモ', sources=[], iterationField='ITERATION:Sprint', enum='SINGLE_SELECT:チェックポイント', statusField='')
+                        value = json.loads((ROOT/'fixtures/demo-project.json').read_text())['selection']
                 demo = value['id'] == 'demo' or DEMO
                 if demo:
-                    data = merge_projects([json.loads((ROOT/'fixtures/demo.json').read_text())])
+                    fixture = json.loads((ROOT/'fixtures/demo-project.json').read_text())
+                    data = fixture['data']
                     packet = dict(data=data, stale=False, syncedAt=None)
-                    observations = []
+                    observations = fixture['observations']
                 else:
                     key = 'logical:' + hashlib.sha256(json.dumps(value['sources'], sort_keys=True).encode()).hexdigest()
                     def load_logical():
@@ -106,7 +107,9 @@ class Handler(BaseHTTPRequestHandler):
                     packet = dict(packet, data=data)
                     if milestone_packet['stale']:
                         packet.update(stale=True, warning='マイルストーンは前回の同期値です。')
-                computed = charts(data, selection, observations, '2026-12-25T12:00:00+09:00' if demo else None)
+                computed = charts(data, selection, observations, fixture['now'] if demo else None)
+                if demo:
+                    computed.update(evidence='デモ • 架空データ・架空履歴 / '+fixture['now'][:10]+'基準（Asia/Tokyo）。バーンは現在の割当・数値による再構成。予定とStatusはデモ専用の架空スナップショットです。実測履歴ではありません。')
                 return self.send(200, dict(**packet, **computed, observations=observations))
             if path == '/report' and method == 'GET':
                 q = {k:v[-1] for k,v in parse_qs(parsed.query).items()}

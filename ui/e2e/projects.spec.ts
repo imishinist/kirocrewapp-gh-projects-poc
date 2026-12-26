@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test'
 import {readFile} from 'node:fs/promises'
+import {join} from 'node:path'
 import {build} from 'esbuild'
 test('manifest entry builds, imports and renders inside the API provider',async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
@@ -19,8 +20,13 @@ test('manifest entry builds, imports and renders inside the API provider',async(
  await expect(page.getByRole('heading',{name:'バーンダウン',exact:true})).toBeVisible()
  expect(errors).toEqual([])
  expect(rawImports).toBe(1)
+ await expect(page.locator('.recharts-wrapper')).toHaveCount(5)
+ await page.getByRole('combobox',{name:'デモの集計'}).selectOption('NUMBER:ストーリーポイント')
+ await expect(page.getByRole('row',{name:'12月 後半 20 10',exact:false})).toBeVisible()
+ expect(await page.evaluate(()=>typeof (globalThis as any).process)).toBe('undefined')
+ expect(errors).toEqual([])
 })
-test('logical dashboard renders library charts and honest unknowns',async({page})=>{
+test('logical demo dashboard renders all five charts and labels synthetic history',async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
  await page.goto('/')
  await expect(page.getByRole('heading',{name:'バーンダウン',exact:true})).toBeVisible()
@@ -28,12 +34,13 @@ test('logical dashboard renders library charts and honest unknowns',async({page}
  await expect(page.getByRole('heading',{name:'リリースバーンダウン'})).toBeVisible()
  await expect(page.getByRole('heading',{name:'ベロシティ',exact:true})).toBeVisible()
  await expect(page.getByRole('heading',{name:'累積フロー図'})).toBeVisible()
- await expect(page.locator('.recharts-wrapper')).toHaveCount(3)
- await expect(page.getByText('Statusの観測データがありません。')).toBeVisible()
- await expect(page.getByRole('cell',{name:'不明',exact:true}).first()).toBeVisible()
+ await expect(page.locator('.recharts-wrapper')).toHaveCount(5)
+ await expect(page.getByText('2026-12-25基準', {exact:false})).toBeVisible()
+ await expect(page.getByText('架空のStatus履歴を積み上げます。実測履歴ではありません。')).toBeVisible()
  await page.screenshot({path:'../evidence/projects-dashboard.png'})
  await page.getByRole('button',{name:'設定',exact:true}).click()
  await expect(page.getByRole('heading',{name:'project設定'})).toBeVisible()
+ await expect(page.getByLabel('名称',{exact:true})).toHaveValue('新しいproject')
  await expect(page.getByRole('button',{name:'設定を保存'})).toBeDisabled()
  await page.screenshot({path:'../evidence/projects-settings.png'})
  await page.setViewportSize({width:390,height:844})
@@ -125,4 +132,35 @@ test('A to B to A keeps latest choices and serializes delayed saves',async({page
  await page.reload()
  await expect(epic).toHaveValue(latestEpic)
  await expect(milestone).toHaveValue('m2')
+})
+
+// Real demo API + real charts. No transport fixtures or user-setting writes.
+test('demo count and Number show fixed values, weekend, choices and five graphs',async({page})=>{
+ const writes:string[]=[];page.on('request',r=>{if(r.method()!=='GET')writes.push(r.url())})
+ await page.goto('/')
+ await expect(page.getByRole('combobox',{name:'プロジェクト',exact:true})).toHaveValue('demo')
+ await expect(page.locator('.recharts-wrapper')).toHaveCount(5)
+ await expect(page.getByRole('row',{name:'12月 後半 6 3',exact:false})).toBeVisible()
+ await page.getByRole('combobox',{name:'デモの集計'}).selectOption('NUMBER:ストーリーポイント')
+ await expect(page.getByRole('row',{name:'12月 後半 20 10',exact:false})).toBeVisible()
+ await page.getByText('日別の値',{exact:true}).click()
+ for(const d of ['2026-12-18','2026-12-19','2026-12-20']){
+  const row=page.getByRole('row').filter({has:page.getByRole('rowheader',{name:d,exact:true})})
+  await expect(row).toHaveText(d+'1315.5')
+ }
+ await page.getByText('日別の値',{exact:true}).click()
+ await page.setViewportSize({width:1440,height:1800})
+ await page.screenshot({path:join(process.env.KIROCREW_SCRATCH||'../evidence','demo-project-number.png')})
+ await page.setViewportSize({width:1440,height:1000})
+ await page.getByRole('combobox',{name:'epic',exact:true}).selectOption('新規登録')
+ await page.getByRole('combobox',{name:'マイルストーン',exact:true}).selectOption('demo-m1')
+ await expect(page.getByRole('combobox',{name:'マイルストーン',exact:true})).toHaveValue('demo-m1')
+ await page.getByRole('heading',{name:'累積フロー図'}).scrollIntoViewIfNeeded()
+ await expect(page.locator('.recharts-area')).toHaveCount(3)
+ await page.screenshot({path:join(process.env.KIROCREW_SCRATCH||'../evidence','demo-project-flow.png')})
+ await page.getByRole('combobox',{name:'バーンのIteration'}).selectOption('demo-i6')
+ await expect(page.locator('.recharts-wrapper')).toHaveCount(5)
+ await page.setViewportSize({width:390,height:844})
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ expect(writes).toEqual([])
 })
