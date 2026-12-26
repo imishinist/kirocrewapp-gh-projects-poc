@@ -69,6 +69,44 @@ def merge_projects(packets):
     return dict(id='logical', title=' / '.join(p['title'] for p in packets), url='', demo=all(p.get('demo') for p in packets), fields=list(fields.values()), issues=list(issues.values()), milestoneIssues=list(milestone_issues.values()), omitted=sum(p.get('omitted', 0) for p in packets), warnings=sorted(set(warnings)))
 
 
+def epic_series(group, iterations, today, tz, numeric):
+    """Reconstruct today's epic/Number assignments, never historic scope changes."""
+    rows, baseline = [], 0
+    for it in iterations:
+        start = day(it['startDate'])
+        due = start + timedelta(days=it['duration'] - 1)
+        end = min(today, due)
+        row = dict(title=it['title'], start=start.isoformat(), end=due.isoformat(),
+                   through=end.isoformat() if start <= today else None,
+                   source='reconstructed', startRemaining=None, added=None,
+                   completed=None, baseBefore=baseline, baseline=None,
+                   remaining=None, remainingRange=None, addedRange=None, completedRange=None)
+        if start <= today:
+            active = [i for i in group if day(i['createdAt'], tz) <= end]
+            existing = [i for i in active if day(i['createdAt'], tz) < start]
+            new = [i for i in active if day(i['createdAt'], tz) >= start]
+            added = None if any(numeric and numeric not in i['fields'] for i in new) else sum(weight(i, numeric) for i in new)
+            known = not any(closed_at(i, end, tz) is None or (numeric and numeric not in i['fields']) for i in active)
+            before = start - timedelta(days=1)
+            known = known and not any(closed_at(i, before, tz) is None for i in existing)
+            next_base = baseline - added if baseline is not None and added is not None else None
+            row.update(added=added, baseline=next_base)
+            if known:
+                initial = sum(weight(i, numeric) for i in existing if not closed_at(i, before, tz))
+                remaining = sum(weight(i, numeric) for i in active if not closed_at(i, end, tz))
+                # Net consumption: reopening restores work, including across iterations.
+                completed = initial + added - remaining
+                row.update(startRemaining=initial, completed=completed, remaining=remaining)
+                if next_base is not None:
+                    top = next_base + remaining
+                    split = min(top, baseline)
+                    row.update(remainingRange=[split, top], addedRange=[next_base, split],
+                               completedRange=[top, top + max(0, completed)])
+            baseline = next_base
+        rows.append(row)
+    return rows
+
+
 def charts(data, selection, observations, now=None):
     data = copy.deepcopy(data)
     if selection.get('sprintDays'):
@@ -134,6 +172,6 @@ def charts(data, selection, observations, now=None):
             counts[status] = counts.get(status, 0) + weight(issue, numeric)
         flow.append(dict(at=datetime.fromtimestamp(observation['at'], timezone.utc).isoformat(), values=counts))
     return dict(report=result, currentIteration=selection['iteration'], epics=epics, epic=epic, milestones=list(milestones.values()), milestone=milestone,
-                epicBurn=series([i for i in issues if (i['fields'].get(enum) or '未設定') == epic]) if enum else [],
+                epicBurn=epic_series([i for i in issues if (i['fields'].get(enum) or '未設定') == epic], iterations, today, tz, numeric) if enum else [],
                 releaseBurn=series([i for i in data.get('milestoneIssues', issues) if (i.get('milestone') or {}).get('id') == milestone and i['repo'] == milestone_repo]) if milestone else [], flow=flow, flowExcludedNumeric=flow_excluded_numeric,
                 evidence='バーンは現在の割当・数値による再構成。予定は開始日観測の参考値で、計画確定値ではありません。Statusは同期時の実測のみ。観測前・観測間は不明。リリースは指定repoのmilestone全体。数値未取得のissueがある期間は不明。'+(f' CFDのNumber未観測: {flow_excluded_numeric}点は不明として除外。' if flow_excluded_numeric else ''))

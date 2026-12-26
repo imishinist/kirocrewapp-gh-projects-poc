@@ -9,7 +9,7 @@ test('demo reports and roadmap are usable',async({page})=>{
  await page.getByRole('combobox',{name:'チェックポイント',exact:true}).selectOption('checkpoint')
  await expect(page.getByRole('img')).toBeVisible()
  await page.getByText('日別の値（残り / 理想）').click()
- await expect(page.getByRole('cell',{name:'2026-12-26',exact:true})).toHaveCount(0)
+ await expect(page.getByRole('rowheader',{name:'2026-12-26',exact:true})).toBeVisible()
  await page.getByText('日別の値（残り / 理想）').click()
  await page.evaluate(()=>window.scrollTo(0,0))
  await page.screenshot({path:new URL('../../evidence/overview.png',import.meta.url).pathname})

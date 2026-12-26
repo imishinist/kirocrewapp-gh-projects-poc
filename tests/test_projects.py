@@ -33,7 +33,7 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(result['flow'], [])
         self.assertTrue(all(v['planned'] is None for v in result['report']['velocity']))
         self.assertTrue(result['epicBurn'])
-        self.assertTrue(all(r['completed'] is None or r['completed'] <= 0 for r in result['epicBurn']))
+        self.assertTrue(all(r['source'] == 'reconstructed' for r in result['epicBurn']))
 
     def test_only_actual_observations_supply_status_and_plan(self):
         from datetime import datetime, timezone
@@ -97,3 +97,79 @@ class ProjectTests(unittest.TestCase):
         for update in (dict(sources=[]), dict(repos=['https://evil.test/a/b']), dict(sprintDays=0), dict(numeric=[])):
             with self.subTest(update=update), self.assertRaises(ValueError):
                 validate(dict(good, **update))
+
+
+class BurndownFeedbackTests(unittest.TestCase):
+    def setUp(self):
+        self.data = json.loads((ROOT/'fixtures/burndown-feedback.json').read_text())
+        self.selection = dict(iterationField='sprint', iteration='i1', enum='epic', numeric='points')
+
+    def rows(self, numeric='points', now='2026-12-28'):
+        return charts(self.data, dict(self.selection, numeric=numeric), [], now)['epicBurn']
+
+    def test_number_example_carries_added_baseline_and_consumes_upward(self):
+        rows = self.rows()
+        keys = ('startRemaining', 'added', 'completed', 'baseBefore', 'baseline', 'remaining')
+        self.assertEqual([tuple(r[k] for k in keys) for r in rows],
+                         [(10, 3, 4, 0, -3, 9), (9, 2, 5, -3, -5, 6), (6, 0, 2, -5, -5, 4)])
+        self.assertEqual([r['remainingRange'] for r in rows], [[0, 6], [-3, 1], [-5, -1]])
+        self.assertEqual([r['addedRange'] for r in rows], [[-3, 0], [-5, -3], [-5, -5]])
+        self.assertEqual([r['completedRange'] for r in rows], [[6, 10], [1, 6], [-1, 1]])
+        for r in rows:
+            self.assertEqual(r['remainingRange'][1] - r['addedRange'][0], r['remaining'])
+
+    def test_count_example_and_same_iteration_addition_completion(self):
+        self.assertEqual([(r['added'],r['completed'],r['baseline'],r['remaining']) for r in self.rows('')],
+                         [(1,1,-1,3),(1,1,-2,3),(0,1,-2,2)])
+        self.data['issues'][-1]['events'][0]['at'] = '2026-12-18T03:00:00Z'
+        rows = self.rows()
+        self.assertEqual((rows[1]['added'], rows[1]['completed'], rows[1]['remaining']), (2,7,4))
+        self.assertEqual(rows[1]['addedRange'], [-5,-3])
+
+    def test_no_additions_and_reopen_restore_remaining(self):
+        self.data['issues'] = self.data['issues'][:3]
+        issue = self.data['issues'][0]
+        issue['state'] = 'OPEN'
+        issue['events'].append(dict(at='2026-12-22T03:00:00Z', closed=False))
+        rows = self.rows()
+        self.assertEqual([r['baseline'] for r in rows], [0,0,0])
+        self.assertEqual((rows[2]['completed'],rows[2]['remaining']),(-4,5))
+        self.assertEqual(rows[2]['remainingRange'],[0,5])
+        self.assertEqual(rows[2]['completedRange'],[5,5])
+
+    def test_unknown_number_history_and_future_are_not_zero(self):
+        self.data['issues'][-1]['fields'].pop('points')
+        rows = self.rows()
+        self.assertEqual(rows[0]['remaining'],9)
+        self.assertIsNone(rows[1]['added'])
+        self.assertIsNone(rows[1]['remaining'])
+        self.assertIsNone(rows[2]['baseline'])
+        self.assertTrue(all(r['source']=='reconstructed' for r in rows))
+        self.data['issues'][-1]['fields']['points'] = 2
+        self.data['issues'][0]['events'] = []
+        self.assertTrue(all(r['remaining'] is None for r in self.rows()))
+        self.assertTrue(all(r['remaining'] is None for r in self.rows(now='2026-12-01')))
+
+    def test_future_missing_number_does_not_hide_earlier_period(self):
+        self.data['issues'][-1]['fields'].pop('points')
+        self.assertEqual(self.rows()[0]['remaining'],9)
+
+    def test_entire_added_scope_can_finish_in_the_same_iteration(self):
+        issue=self.data['issues'][3]
+        issue.update(state='CLOSED',events=[dict(at='2026-12-10T03:00:00Z',closed=True)])
+        self.data['issues']=[issue]
+        rows=self.rows()
+        self.assertEqual((rows[0]['startRemaining'],rows[0]['added'],rows[0]['completed'],rows[0]['remaining']),(0,3,3,0))
+        self.assertEqual(rows[0]['completedRange'],[-3,0])
+        self.assertEqual(rows[0]['addedRange'],[-3,-3])
+        self.assertEqual(rows[1]['baseline'],-3)
+
+    def test_old_observations_are_not_claimed_as_assignment_event_history(self):
+        from datetime import datetime, timezone
+        stamp=datetime(2026,12,7,tzinfo=timezone.utc).timestamp()
+        observed=copy.deepcopy(self.data['issues'])
+        for issue in observed:
+            issue['fields'].update(epic='Different',points=100)
+        result=charts(self.data,self.selection,[dict(at=stamp,fields=['epic','points'],issues=observed)],'2026-12-28')
+        self.assertEqual(result['epicBurn'],self.rows())
+        self.assertIn('再構成',result['evidence'])

@@ -107,11 +107,14 @@ def report(data, selection, goals=None, now=None):
     if chosen:
         start = day(chosen['startDate'])
         due = start + timedelta(days=chosen['duration'] - 1)
-        calendar = weekdays(start, due)
-        for n, d in enumerate(calendar):
+        business_days = len(weekdays(start, due))
+        elapsed = 0
+        for offset in range(chosen['duration']):
+            d = start + timedelta(days=offset)
+            elapsed += d.weekday() < 5
             active = [i for i in scoped if day(i['createdAt'], tz) <= d]
             known = not any(missing_closed_history(i) for i in active)
-            burn.append(dict(date=d.isoformat(), remaining=sum(weight(i, numeric) for i in active if not closed_at(i, d, tz)) if d <= today and known else None, ideal=round(total * (1 - (n + 1) / len(calendar)), 2)))
+            burn.append(dict(date=d.isoformat(), remaining=sum(weight(i, numeric) for i in active if not closed_at(i, d, tz)) if d <= today and known else None, ideal=round(total * (1 - elapsed / business_days), 2) if business_days else total))
     velocity = []
     for it in sorted(iterations.values(), key=lambda i: i['startDate']):
         end = day(it['startDate']) + timedelta(days=it['duration'] - 1)

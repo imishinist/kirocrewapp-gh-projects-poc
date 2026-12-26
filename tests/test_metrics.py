@@ -61,7 +61,7 @@ class MetricsTests(unittest.TestCase):
     def test_burn_count(self):
         r=report(DATA,SEL,now=NOW)
         self.assertEqual((r['total'],r['done'],r['remaining']), (13,6,7))
-        self.assertEqual(len(r['burn']),10)
+        self.assertEqual(len(r['burn']),14)
         self.assertEqual(r['due'],'2026-12-27')
         self.assertFalse(r['overdue'])
 
@@ -71,11 +71,42 @@ class MetricsTests(unittest.TestCase):
         early=report(DATA,SEL,now='2026-12-15T00:00:00Z')
         self.assertIsNone(early['burn'][-1]['remaining'])
 
+    def test_calendar_keeps_weekends_and_ideal_only_burns_on_weekdays(self):
+        for numeric in ('', 'points'):
+            for start, duration, fractions in (
+                ('2026-12-11',5,[2/3,2/3,2/3,1/3,0]),
+                ('2026-12-12',4,[1,1,.5,0]),
+                ('2026-12-10',4,[.5,0,0,0]),
+                ('2026-12-12',2,[1,1]),
+            ):
+                with self.subTest(numeric=numeric,start=start,duration=duration):
+                    data=copy.deepcopy(DATA)
+                    config=data['fields'][0]['configuration']
+                    config['iterations']=[dict(id='dec2',title='test',startDate=start,duration=duration)]
+                    config['completedIterations']=[]
+                    r=report(data,{**SEL,'numeric':numeric},now=NOW)
+                    self.assertEqual(len(r['burn']),duration)
+                    self.assertEqual(r['burn'][0]['date'],start)
+                    self.assertEqual([p['ideal'] for p in r['burn']],[round(r['total']*f,2) for f in fractions])
+
     def test_zero_and_missing(self):
         self.assertEqual(weight(DATA['issues'][4],'points'),0)
         r=report(DATA,{**SEL,'numeric':'points'},now=NOW)
         self.assertEqual(r['missingNumeric'],1)
         self.assertEqual(r['total'],sum(weight(i,'points') for i in DATA['issues'][5:]))
+
+    def test_weekend_completion_changes_actual_but_not_ideal(self):
+        data=copy.deepcopy(DATA)
+        issue=data['issues'][5]
+        issue.update(createdAt='2026-12-01',state='CLOSED',
+                     events=[dict(at='2026-12-11T16:00:00Z',closed=True)])
+        issue['fields'].update(sprint='dec2',points=4)
+        data['issues']=[issue]
+        data['fields'][0]['configuration']['iterations']=[dict(id='dec2',title='weekend',startDate='2026-12-11',duration=5)]
+        data['fields'][0]['configuration']['completedIterations']=[]
+        rows=report(data,{**SEL,'numeric':'points'},now=NOW)['burn']
+        self.assertEqual([p['remaining'] for p in rows],[4,0,0,0,0])
+        self.assertEqual([p['ideal'] for p in rows],[2.67,2.67,2.67,1.33,0])
 
     def test_missing_enum(self):
         d=copy.deepcopy(DATA);d['issues'][0]['fields'].pop('checkpoint')
