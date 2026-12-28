@@ -15,7 +15,7 @@ def validate(value):
     for key in ('id', 'name'):
         if not isinstance(value.get(key), str) or not 1 <= len(value[key]) <= 100:
             raise ValueError(key)
-    if value['id'] in ('demo', 'test-resources'):
+    if value['id'] == 'demo':
         raise ValueError('reserved id')
     sources = value.get('sources')
     if not isinstance(sources, list) or not 1 <= len(sources) <= 20:

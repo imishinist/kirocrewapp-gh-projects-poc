@@ -123,21 +123,125 @@ test('reverse replies cannot restore an old epic; failed saves retain choices ac
  await expect(epic).toHaveValue('更新')
 })
 
-test('receipt project entry is separate from synthetic demo and does not save configuration',async({page})=>{
+// Isolated transport/storage; calculations still use the real fixture API.
+async function settingsFixture(page:Page,existing:boolean){
  const demo=await (await page.request.get('/api/project-report?id=demo')).json()
- const receipt=JSON.parse(await readFile('../fixtures/test-resources.json','utf8'))
- const config={id:'test-resources',name:'実テスト • Project13',builtin:true,sources:[{owner:'imishinist',kind:'user',number:13}],iterationField:'ITERATION:Sprint',statusField:'SINGLE_SELECT:Status'}
- const writes:string[]=[];page.on('request',r=>{if(r.method()==='POST')writes.push(r.url())})
- await page.route('**/api/projects',r=>r.fulfill({json:{projects:[],testProject:config}}))
- // Explicit isolated transport fixture. This is not the live GitHub evidence.
- await page.route('**/api/project-report?**',r=>r.fulfill({json:{...demo,data:{...demo.data,demo:false,title:'Receipt fixture'}}}))
- await page.goto('/e2e/interactive.html')
- await page.getByRole('combobox',{name:'プロジェクト',exact:true}).selectOption('test-resources')
- await expect(page.getByRole('link',{name:'Project13を開く'})).toHaveAttribute('href',receipt.project)
- await expect(page.getByText('GitHub • 読取専用',{exact:true})).toBeVisible()
- await page.getByRole('combobox',{name:'集計単位'}).selectOption('NUMBER:ストーリーポイント')
+ const template={name:'実テスト • Project13',sources:[{kind:'user',owner:'imishinist',number:13}],repos:['https://github.com/demo/api','https://github.com/demo/web'],iterationField:'ITERATION:Sprint',numeric:'',enum:'SINGLE_SELECT:チェックポイント',statusField:'SINGLE_SELECT:Status',milestoneRepo:'https://github.com/demo/api'}
+ let saved:any[]=existing?[{...template,id:'keep',name:'Keep',sources:[{kind:'user',owner:'owner',number:1}]}]:[]
+ const original=JSON.stringify(saved),posts:any[]=[],calls:any[]=[],replies:any[]=[]
+ let fail=false,holdNext=false,release:()=>void=()=>{}
+ await page.route('**/api/projects',async route=>{
+  if(route.request().method()==='GET')return route.fulfill({json:{projects:saved,projectTemplate:template}})
+  const body=route.request().postDataJSON();posts.push(body)
+  if(fail)return route.fulfill({status:503,json:{error:'fixture save failure'}})
+  const value={...body,id:body.id||'saved13'},old=saved.find(p=>p.id===value.id)
+  if(old){const scope=['sources','repos'].some(k=>JSON.stringify(old[k])!==JSON.stringify(value[k]));for(const [choice,field] of [['iteration','iterationField'],['epic','enum'],['milestone','milestoneRepo']])if(scope||old[field]!==value[field])value[choice]=''}
+  saved=old?saved.map(p=>p.id===value.id?value:p):[...saved,value]
+  await route.fulfill({json:value})
+ })
+ await page.route('**/api/catalog?**',route=>route.fulfill({json:demo}))
+ await page.route('**/api/project-report?**',async route=>{
+  const q=new URL(route.request().url()).searchParams,id=q.get('id'),config=saved.find(p=>p.id===id)
+  const call={id,config:structuredClone(config),selection:JSON.parse(q.get('selection')||'{}')};calls.push(call)
+  const held=holdNext;holdNext=false
+  const response=await page.request.get('/api/project-report?'+new URLSearchParams({id:'demo',selection:JSON.stringify({...config,...call.selection})}))
+  const packet=await response.json()
+  if(held)await new Promise<void>(r=>{release=r})
+  await route.fulfill({json:{...packet,data:{...packet.data,demo:!config},evidence:'Isolated synthetic fixture; not a live GitHub read.'}})
+  replies.push(call)
+ })
+ return {template,posts,calls,replies,original,saved:()=>saved,setFail:(v:boolean)=>{fail=v},hold:()=>{holdNext=true},release:()=>release()}
+}
+
+for(const existing of [false,true])test(`settings flow saves receipt as an ordinary editable project; existing=${existing}`,async({page})=>{
+ const f=await settingsFixture(page,existing);await production(page);await page.goto('/e2e/artifact.html')
+ const picker=page.getByRole('combobox',{name:'プロジェクト',exact:true})
+ await expect(picker).toHaveValue(existing?'keep':'demo')
+ await expect(picker.locator('option[value="test-resources"]')).toHaveCount(0)
+ await page.getByRole('button',{name:'設定',exact:true}).click()
+ await page.getByRole('button',{name:'実テストProject13を入力'}).click()
+ await expect(page.getByLabel('GitHub Projects URL')).toHaveValue('https://github.com/users/imishinist/projects/13')
+ expect(f.posts).toHaveLength(0)
+ expect(JSON.stringify(f.saved())).toBe(f.original)
+ await page.getByRole('button',{name:'フィールドを読取'}).click()
+ await page.getByRole('combobox',{name:'集計',exact:true}).selectOption('NUMBER:ストーリーポイント')
+ if(existing)await page.screenshot({path:join(process.env.KIROCREW_SCRATCH!,'settings-project13-form.png')})
+ f.setFail(true)
+ await page.getByRole('button',{name:'設定を保存'}).click()
+ await expect(page.getByRole('alert')).toContainText('fixture save failure')
+ expect(JSON.stringify(f.saved())).toBe(f.original)
+ await expect(picker).toHaveValue(existing?'keep':'demo')
+ f.setFail(false)
+ await page.getByRole('button',{name:'設定を保存'}).dblclick()
+ await expect(picker).toHaveValue('saved13')
+ await expect.poll(()=>f.saved().length).toBe(existing?2:1)
+ await page.getByRole('button',{name:'ダッシュボード',exact:true}).click()
+ await expect(page.locator('.recharts-wrapper')).toHaveCount(5)
+ await expect(page.getByRole('combobox',{name:'集計単位'})).toHaveValue('NUMBER:ストーリーポイント')
+ await expect(page.getByRole('row',{name:'12月 後半 20 10',exact:false})).toBeVisible()
+ await expect.poll(()=>f.calls.at(-1)?.id).toBe('saved13')
+ expect(f.calls.at(-1).selection.numeric).toBe('NUMBER:ストーリーポイント')
  await page.getByRole('combobox',{name:'epic',exact:true}).selectOption('更新')
- expect(writes).toEqual([])
+ await expect.poll(()=>f.saved().find(p=>p.id==='saved13').epic).toBe('更新')
+ await page.getByRole('button',{name:'設定',exact:true}).click()
+ await expect(page.getByLabel('名称',{exact:true})).toHaveValue(f.template.name)
+ await page.getByRole('button',{name:'実テストProject13を入力'}).click()
+ await page.getByRole('button',{name:'設定を保存'}).click()
+ await expect(page.getByText('保存しました',{exact:true})).toBeVisible()
+ expect(f.saved().filter(p=>p.sources[0].number===13)).toHaveLength(1)
+ if(existing){await picker.selectOption('keep');await expect(page.getByLabel('名称',{exact:true})).toHaveValue('Keep');await picker.selectOption('saved13')}
+ await page.reload()
+ await expect(picker).toHaveValue('saved13')
+ await expect(page.getByRole('combobox',{name:'epic',exact:true})).toHaveValue('更新')
+ if(existing)await page.screenshot({path:join(process.env.KIROCREW_SCRATCH!,'settings-project13-dashboard.png')})
+ await page.getByRole('button',{name:'設定',exact:true}).click()
+ await expect(page.getByLabel('名称',{exact:true})).toHaveValue(f.template.name)
+ if(existing)expect(JSON.stringify(f.saved().filter(p=>p.id==='keep'))).toBe(f.original)
+ await expect.poll(()=>f.replies.length).toBe(f.calls.length)
+})
+
+test('settings revisions discard old choices and delayed packets without destroying dashboard nodes',async({page})=>{
+ const f=await settingsFixture(page,true);await production(page);await page.goto('/e2e/artifact.html')
+ const picker=page.getByRole('combobox',{name:'プロジェクト',exact:true})
+ await expect(page.locator('.recharts-wrapper')).toHaveCount(5)
+ await page.locator('[data-panel=epic] summary').click()
+ await page.evaluate(()=>{(window as any).charts=[...document.querySelectorAll('.recharts-wrapper')]})
+ f.hold()
+ await page.getByRole('combobox',{name:'集計単位'}).selectOption('NUMBER:ストーリーポイント')
+ await expect.poll(()=>f.calls.at(-1)?.selection.numeric).toBe('NUMBER:ストーリーポイント')
+ await page.getByRole('button',{name:'設定',exact:true}).click()
+ await page.getByRole('button',{name:'フィールドを読取'}).click()
+ await page.getByLabel('名称',{exact:true}).fill('Changed')
+ await page.getByLabel('GitHub Repository URL').fill('https://github.com/demo/web')
+ await page.getByRole('combobox',{name:'集計',exact:true}).selectOption('')
+ await page.getByRole('combobox',{name:'epicフィールド',exact:true}).selectOption('SINGLE_SELECT:Status')
+ await page.getByLabel('マイルストーンのrepo').selectOption('https://github.com/demo/web')
+ f.setFail(true)
+ await page.getByRole('button',{name:'設定を保存'}).click()
+ await expect(page.getByRole('alert')).toContainText('fixture save failure')
+ expect(f.saved()[0]).toMatchObject({id:'keep',name:'Keep',numeric:'NUMBER:ストーリーポイント'})
+ f.setFail(false)
+ await page.getByRole('button',{name:'設定を保存'}).click()
+ await expect(page.getByText('保存しました',{exact:true})).toBeVisible()
+ await expect.poll(()=>f.calls.at(-1)?.config.name).toBe('Changed')
+ expect(f.calls.at(-1)).toMatchObject({id:'keep',config:{repos:['https://github.com/demo/web'],enum:'SINGLE_SELECT:Status',numeric:'',milestoneRepo:'https://github.com/demo/web'},selection:{numeric:'',iteration:'',epic:'',milestone:''}})
+ await page.getByRole('button',{name:'ダッシュボード',exact:true}).click()
+ await expect(page.getByText('表示中: Changed',{exact:true})).toBeVisible()
+ await expect(page.locator('[data-panel=release] .scope')).toContainText('demo/web')
+ await expect(page.locator('[data-panel=velocity] .scope')).toContainText('issue件数')
+ for(const name of ['burn','epic','release','velocity','flow'])await expect(page.locator(`[data-panel=${name}] .scope`)).toContainText('0件')
+ await expect(page.locator('[data-panel=velocity]').getByRole('row',{name:'12月 後半 0 0',exact:false})).toBeVisible()
+ f.release()
+ await expect.poll(()=>f.replies.some(c=>c.selection.numeric==='NUMBER:ストーリーポイント')).toBe(true)
+ await expect(page.getByRole('combobox',{name:'集計単位'})).toHaveValue('')
+ expect(await page.locator('[data-panel=epic] details').evaluate(n=>(n as HTMLDetailsElement).open)).toBe(true)
+ expect(await page.evaluate(()=>(window as any).charts.map((n:any,i:number)=>n.isConnected&&n===document.querySelectorAll('.recharts-wrapper')[i]))).toEqual([true,true,true,true,true])
+ await picker.selectOption('demo');await expect(page.locator('.notice strong')).toHaveText('デモ • 架空データ')
+ await picker.selectOption('keep');await expect(page.getByText('表示中: Changed',{exact:true})).toBeVisible()
+ await page.reload();await expect(picker).toHaveValue('keep')
+ await expect(page.getByRole('combobox',{name:'集計単位'})).toHaveValue('')
+ await expect(page.locator('[data-panel=release] .scope')).toContainText('demo/web')
+ await expect.poll(()=>f.replies.length).toBe(f.calls.length)
 })
 
 for(const returnEarly of [false,true])test(`first uncached project keeps nodes, tables and scroll; return early=${returnEarly}`,async({page})=>{
@@ -188,10 +292,10 @@ test('opt-in live receipt read with production ESM and installed host light/dark
  test.setTimeout(90000)
  const live=JSON.parse(execFileSync('python3',['-c',`
 import json,time
-from backend.server import test_project
+from backend.server import project_template
 from backend.github import fetch_project,resolve,fetch_repository_milestones
 from backend.projects import merge_projects
-p=test_project()
+p=dict(project_template(),id='live-fixture')
 d=merge_projects([fetch_project(resolve(s['owner'],s['number'],s['kind'])) for s in p['sources']])
 m=fetch_repository_milestones(p['milestoneRepo'].removeprefix('https://github.com/'))
 known={i['id']:i for i in d['issues']}
@@ -203,10 +307,10 @@ print(json.dumps(dict(project=p,data=d,syncedAt=at,observations=[observed],stale
  expect(live.data.issues).toHaveLength(6)
  expect(new Set(live.data.issues.map((i:any)=>i.repo)).size).toBe(2)
  const requests:any[]=[]
- await page.route('**/api/projects',r=>r.fulfill({json:{projects:[],testProject:live.project}}))
+ await page.route('**/api/projects',r=>r.fulfill({json:r.request().method()==='POST'?r.request().postDataJSON():{projects:[live.project]}}))
  await page.route('**/api/project-report?**',async route=>{
   const q=new URL(route.request().url()).searchParams
-  if(q.get('id')!=='test-resources')return route.fulfill({status:404,json:{error:'Select the real test entry'}})
+  if(q.get('id')!=='live-fixture')return route.fulfill({status:404,json:{error:'Select the saved fixture project'}})
   const selection={...live.project,...JSON.parse(q.get('selection')||'{}')};requests.push(selection)
   // Current GitHub bytes; isolated transport and one fresh local observation only.
   const computed=JSON.parse(execFileSync('python3',['-c',`import json,sys;from backend.projects import charts;p=json.load(sys.stdin);print(json.dumps(charts(p['data'],p['selection'],p['observations'])))`],{cwd:'..',encoding:'utf8',input:JSON.stringify({...live,selection})}))
@@ -214,8 +318,8 @@ print(json.dumps(dict(project=p,data=d,syncedAt=at,observations=[observed],stale
  })
  await production(page)
  await page.goto('/e2e/artifact.html')
- await page.getByRole('combobox',{name:'プロジェクト',exact:true}).selectOption('test-resources')
- await expect(page.getByRole('link',{name:'Project13を開く'})).toBeVisible()
+ await expect(page.getByRole('combobox',{name:'プロジェクト',exact:true})).toHaveValue('live-fixture')
+ await expect(page.getByRole('link',{name:'imishinist / Project13'})).toBeVisible()
  await expect(page.locator('.recharts-wrapper')).toHaveCount(5)
  const epic=page.locator('[data-panel=epic]')
  await epic.locator('summary').click()

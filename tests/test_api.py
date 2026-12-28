@@ -64,7 +64,7 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(result['code'],'gh_timeout')
             self.assertNotIn('DO_NOT_LEAK_OUTPUT',result['error'])
 
-    def test_receipt_entry_reads_live_path_without_replacing_settings(self):
+    def test_receipt_template_uses_normal_saved_project_without_replacing_settings(self):
         from urllib.parse import urlencode
         fixture = json.loads((server.ROOT/'fixtures/demo-project.json').read_text())
         data = fixture['data']
@@ -73,32 +73,57 @@ class ApiTests(unittest.TestCase):
             saved = dict(id='keep', name='Keep', sources=[dict(owner='owner',kind='user',number=1)])
             store.save_project(saved)
             # An isolated transport fixture; no host auth or production config changes.
-            with patch.object(server,'authorized',return_value=True), patch.object(server,'DEMO',False), patch.object(server,'STORE',store), patch.object(server,'resolve',return_value='receipt') as resolve, patch.object(server,'fetch_project',return_value=data) as fetch, patch.object(server,'merge_projects',return_value=data), patch.object(server,'fetch_repository_milestones',return_value=dict(milestones=[],issues=[])):
+            with patch.object(server,'authorized',return_value=True), patch.object(server,'DEMO',False), patch.object(server,'STORE',store), patch.object(server,'resolve',return_value='receipt') as resolve, patch.object(server,'fetch_project',return_value=data) as fetch, patch.object(server,'merge_projects',side_effect=lambda parts:parts[0]), patch.object(server,'fetch_repository_milestones',return_value=dict(milestones=[],issues=[])):
                 listing = json.load(urlopen(self.url+'/api/projects'))
                 self.assertEqual(listing['projects'], [saved])
-                self.assertEqual(listing['testProject']['sources'],[dict(owner='imishinist',number=13,kind='user')])
-                self.assertEqual(len(listing['testProject']['repos']),2)
+                template = listing['projectTemplate']
+                self.assertEqual(template['sources'],[dict(owner='imishinist',number=13,kind='user')])
+                self.assertEqual(len(template['repos']),2)
+                self.assertNotIn('id',template)
+                self.assertNotIn('builtin',template)
+                with self.assertRaises(HTTPError) as missing:
+                    urlopen(self.url+'/api/project-report?id=test-resources')
+                self.assertEqual(missing.exception.code,404)
                 # Override receipt field names for this explicit synthetic fixture.
-                selection = dict(fixture['selection'], numeric='NUMBER:ストーリーポイント', iteration='demo-i5')
-                path = '/api/project-report?'+urlencode(dict(id='test-resources',selection=json.dumps(selection)))
+                config = dict(template, **{k:v for k,v in fixture['selection'].items() if k in ('repos','iterationField','enum','statusField','milestoneRepo','milestone')})
+                created = json.load(urlopen(Request(self.url+'/api/projects',data=json.dumps(config).encode())))
+                self.assertNotEqual(created['id'],'test-resources')
+                selection = dict(numeric='NUMBER:ストーリーポイント', iteration='demo-i5')
+                path = '/api/project-report?'+urlencode(dict(id=created['id'],selection=json.dumps(selection)))
                 points = json.load(urlopen(self.url+path))
                 self.assertEqual(points['scopes']['unit'],'ストーリーポイント')
                 selection['numeric'] = ''
-                counts = json.load(urlopen(self.url+'/api/project-report?'+urlencode(dict(id='test-resources',selection=json.dumps(selection)))))
+                counts = json.load(urlopen(self.url+'/api/project-report?'+urlencode(dict(id=created['id'],selection=json.dumps(selection)))))
                 self.assertNotEqual(points['report']['total'],counts['report']['total'])
                 self.assertEqual(fetch.call_count,1)
                 json.load(urlopen(self.url+path+'&refresh=1'))
                 self.assertEqual(fetch.call_count,2)
                 resolve.assert_called_with('imishinist',13,'user')
-                self.assertEqual(store.projects(),[saved])
-                with self.assertRaises(HTTPError) as error:
-                    urlopen(Request(self.url+'/api/projects',data=json.dumps(listing['testProject']).encode()))
-                self.assertEqual(error.exception.code,400)
+                self.assertEqual(store.projects(),[saved,created])
+                changed = dict(created,name='Edited',numeric='',iteration='old',epic='old',milestone='old',repos=['https://github.com/demo/api'],enum='SINGLE_SELECT:Status',milestoneRepo='https://github.com/demo/api')
+                updated = json.load(urlopen(Request(self.url+'/api/projects',data=json.dumps(changed).encode())))
+                self.assertEqual(updated['id'],created['id'])
+                self.assertEqual([updated[k] for k in ('iteration','epic','milestone')],['','',''])
+                server.STORE = Store(Path(folder)/'test.db')
+                self.assertEqual(server.STORE.projects(),[saved,updated])
+                again = json.load(urlopen(self.url+'/api/project-report?'+urlencode(dict(id=updated['id']))))
+                self.assertEqual(again['scopes']['releaseRepo'],'demo/api')
+                self.assertEqual(again['scopes']['unit'],'issue件数')
+                self.assertEqual(fetch.call_count,2)  # Recompute config over the same raw-source cache.
+                # A different source must use a different cache; keep the original settings and data.
+                fetch.return_value = dict(data,title='Changed source')
+                moved = dict(updated,sources=[dict(owner='imishinist',number=14,kind='user')])
+                moved = json.load(urlopen(Request(self.url+'/api/projects',data=json.dumps(moved).encode())))
+                moved_report = json.load(urlopen(self.url+'/api/project-report?'+urlencode(dict(id=moved['id']))))
+                self.assertEqual(moved_report['data']['title'],'Changed source')
+                resolve.assert_called_with('imishinist',14,'user')
+                self.assertEqual(fetch.call_count,3)
+                self.assertEqual(server.STORE.projects(),[saved,moved])
 
     def test_public_demo_never_exposes_private_receipt(self):
         with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
             with patch.object(server,'DEMO',True), patch.object(server,'STORE',Store(Path(folder)/'test.db')), patch.object(server,'fetch_project') as fetch:
-                self.assertIsNone(json.load(urlopen(self.url+'/api/projects'))['testProject'])
+                self.assertIsNone(json.load(urlopen(self.url+'/api/projects'))['projectTemplate'])
                 with self.assertRaises(HTTPError) as error:
                     urlopen(self.url+'/api/project-report?id=test-resources')
                 self.assertEqual(error.exception.code,404)

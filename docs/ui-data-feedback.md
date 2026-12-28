@@ -1,6 +1,6 @@
 # UI・実テスト・選択更新の修正
 
-2026-12-28。対象はPR #4の手元作業木。公開・host更新は行わない。
+2026-12-28。各節はその時点の記録。最新の設定連携は末尾の追記を参照。
 
 ## 原因と修正
 
@@ -11,7 +11,7 @@
 | epic変更で全グラフが消える | effect冒頭の`setPacket(null)`で画面全体がunmount | 前のpacketと各projectのpacketを保持。必要なパネルだけ`aria-busy` |
 | 保存失敗が分からない | 画面の選択と保存結果を区別しにくい | project別の未保存エラーと「選択を再保存」。画面内の選択は保持 |
 | 同じ形の理由が不明 | 範囲・件数・単位が不明 | 各パネルに範囲と件数・単位、同値なら同値の説明 |
-| テストデータへの入口がない | 架空デモだけが組込み | receiptを参照する読取専用の「実テスト • Project13」を追加 |
+| テストデータへの入口がない | 架空デモだけが組込み | receiptの雛形を設定へ入力し、通常のProjectとして明示保存 |
 
 最新要求だけが画面を更新する。遅延した古い返答は採用しない。
 選択保存は、従来どおりproject単位で直列にする。
@@ -54,15 +54,18 @@ themeの色・字体変更はCSS変数を通して引き継ぐ。
 ## 実テストの開き方
 
 1. 更新したCrew版の「Projects分析」を開く。
-2. 「プロジェクト」から「実テスト • Project13」を選ぶ。
-3. 「集計単位」をissue件数またはPointsへ変える。
-4. 各パネルのIteration、epic、マイルストーンを変える。
-5. 「再読取」でGitHubを再同期する。
+2. 「設定」から「実テストProject13を入力」を押す。
+3. URL・repoを確認し、「フィールドを読取」でフィールド・単位を選ぶ。
+4. 「設定を保存」を押す。既存の別Projectは上書きしない。
+5. 「ダッシュボード」で同じ保存済Projectを表示する。
+6. 各パネルのIteration、epic、マイルストーンや「集計単位」を変える。
+7. 「再読取」でGitHubを再同期する。
 
 入口は`fixtures/test-resources.json`を読む。
-既存projectを作り直さず、既存設定へのPOSTもしない。
-組込みidは`test-resources`。POSTによる上書きは拒否する。
-組込みの選択は画面内で保持し、通常の保存済projectの選択は従来どおり保存する。
+入力ボタンはフォームを埋めるだけで、POSTしない。
+同じGitHub Projectsの組を保存済みなら、その設定を開く。雛形で上書きしない。
+明示保存後は通常のidを使い、設定・選択保存・取得・表示が同じ経路になる。
+旧`test-resources`の特別なreport経路と`builtin`扱いは廃止した。
 
 参照先は[Project13](https://github.com/users/imishinist/projects/13)。
 Project全体ではreceiptにある2repoを含む。
@@ -72,7 +75,7 @@ Project全体ではreceiptにある2repoを含む。
 
 署名付きApp API経路とGitHub読取権限が必要。
 公開`--demo`サーバーには、この入口も実データも渡さない。
-公開デモは「架空データ」と明記し、Crew版の実テスト入口を案内する。
+公開デモは「架空データ」と明記し、Crew版の設定から保存する入口を案内する。
 privateのテストrepoを、公開デモから見られるようにはしない。
 
 ## live GitHub読取の証拠
@@ -264,6 +267,71 @@ argv、stdout、stderr、全環境、例外の生文言はログ/APIへ出さな
 UTF-8/JSON、秘密を含む模擬出力の非表示、502のcode、既存のAPI・ページングを確認した。
 全suite、build、UI全確認は再実行していない。DB・製品設定・manifest・本体styleも変更していない。
 
-次の確認は、本人端末の既存update経路で新commitを入れた後の実App読取。
-新しいcode/errno、または読取専用の最小応答を実Appから確認するまで、原因確定・修正完了とはしない。
-本体内mount/APIの成功は引き続き未確認。workerからpush/update/publishはしない。
+その後、本人から表示成功の報告を受領した。再読取結果の催促は終了する。
+元のgh例外型・errnoは未確定で、表示成功から遡って推定しない。
+worker自身の本体内mount/API実測とは区別する。workerからpush/update/publishはしない。
+
+## 設定と表示のProject連携（2026-12-28追記）
+
+本人FB「設定画面で設定できるProjectと全然連携できていない」への修正。
+従来の`testProject`は`STORE.projects()`と別だった。
+`builtin`のため設定は空の新規フォームへ移り、選択保存のPOSTも省かれていた。
+実データが見えていても、設定にあるProjectと同じものではなかった。
+
+### 一つの流れ
+
+`GET /projects`の`projectTemplate` → 設定フォーム → 明示的な`POST /projects`
+→ 通常idを持つ`STORE.projects()` → 同idの`GET /project-report`
+→ バーン・epic・リリース・ベロシティ・累積フロー。
+
+- 雛形はreceiptを読むだけで、idも`builtin`も持たない。起動時のDB書込はない。
+- 同じsourcesの保存済設定があれば、入力ボタンはそのidを開く。名称・repo・fieldを雛形へ戻さない。
+- 通常作成・雛形入力の両方が、同じ編集・保存・読取経路を使う。
+- 設定リストと上部Project選択を同期する。上部で選び直すと設定の編集先も変わる。
+- 最後に選んだidだけをブラウザ内に保持する。削除済み・不明idなら先頭保存済Project、空ならdemoへ戻る。
+- 設定の保存失敗では、保存済設定・選択先・packetを置き換えない。フォームは再試行用に残す。
+- 保存を直列にし、同時送信も抑止する。保存中の古い画面選択による上書きは受け付けない。
+
+### 古い選択・返答・cache
+
+設定保存時、backendが前の設定と比較する。
+sourcesまたはrepo範囲が変わればIteration・epic・milestoneの個別選択を空に戻す。
+iterationField、enum、milestoneRepoだけが変われば、それぞれの選択を空に戻す。
+保存応答を受けたUIは、画面選択・同idのpacket cacheを捨てて新設定で取得する。
+reportはそのidの先行保存を待つ。設定保存前の遅延reportは世代番号で破棄する。
+
+表示packetには、取得時の設定と設定世代を持たせる。
+同idでも新設定の返答前は「前の値・前の設定」と明示する。
+旧packetの値へ新設定の名称・field・単位をかぶせない。
+生データcacheは従来どおりsourcesのhash、milestoneはrepo別で分離する。
+repo/field/単位だけの変更は、同じ生データから新しく5指標を計算する。
+sources変更は別cacheを使い、前のProjectのデータを流用しない。
+DBのschema、既存cache、観測履歴、製品設定への移行・削除は加えない。
+
+設定表示中もdashboardのDOMは保持し、画面と操作対象から隠す。
+空になった指標も5つのグラフ枠とdetailsを保持し、空の理由を表示する。
+従来の部分更新・初回未取得Projectへの切替でもDOM・表・scrollを維持する。
+本体字体・配色・余白、履歴unknownの計算契約は変更しない。
+
+### 限定検証と限界
+
+- backend: `python3 -m unittest tests.test_api tests.test_projects.ProjectTests -v`。
+  隔離DBで雛形GETが無書込、明示保存・同id編集・再接続、別設定保持、選択初期化、
+  repo/単位の再計算、取得元変更時のcache分離、公開demoの雛形非公開を検査する。
+- Chrome: `ui/e2e/ui-data-feedback.spec.ts`の設定3経路と近傍4経路だけ。
+  空/複数Project、通常保存id、雛形再入力と二重クリック、作成/編集の保存失敗、
+  設定の選択・編集・保存・同id要求・5指標、再読込/往復、遅延旧応答の破棄を検査する。
+  設定編集前後も5chartの同一DOMと開いた表、既存の部分更新・scroll差0pxを検査する。
+- 型確認とproduction ESM生成は、変更した画面を未変換bytesで試験するために実行する。
+  全suite・実GitHub再取得・公開・App更新・GitHub書込は行わない。
+- 画面の証拠はscripted Playwrightの隔離fixture。実GitHubの取得証拠でも実Appの録画でもない。
+  `settings-project13-form.png`と`settings-project13-dashboard.png`をsession scratchへ保存する。
+  既存Chromeで入力・保存・再読込を検査するが、公式AppHost内の再測定は今回の対象外。
+- 本人の表示成功は受領済み。元gh例外は未確定のまま保持する。
+  この設定連携修正は手元commitまで。独立確認・本人更新・同head CI前にdoneとしない。
+
+結果: backend限定17件、Chrome限定7件がすべて成功。型確認・production ESM生成、
+`git diff --check`も成功。新規保存後のPointsの値、repo変更後の5指標の0件・件数単位を確認。
+新旧の設定・単位が混ざらず、初回未取得Project切替2経路のscroll差は0pxだった。
+1440×1000の設定/表示の2枚を実際に開き、フォームの入力値、同じ保存Projectの表示、
+文字と選択欄の収まりを確認した。画像は隔離fixtureであり、実App成功の代用にはしない。

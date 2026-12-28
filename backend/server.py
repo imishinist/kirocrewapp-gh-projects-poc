@@ -20,11 +20,11 @@ DEMO = '--demo' in sys.argv
 STORE = None
 
 
-def test_project():
-    """Read the dedicated receipt without creating or replacing saved settings."""
+def project_template():
+    """Offer receipt defaults for the normal settings form; never auto-save."""
     receipt = json.loads((ROOT/'fixtures/test-resources.json').read_text())
     _, kind, owner, _, number = urlsplit(receipt['project']).path.split('/')
-    return dict(id='test-resources', name='実テスト • Project13', builtin=True,
+    return dict(name='実テスト • Project13',
                 sources=[dict(kind='organization' if kind == 'orgs' else 'user', owner=owner, number=int(number))],
                 repos=['https://github.com/'+r for r in receipt['repos']],
                 iterationField='ITERATION:Sprint', numeric='', enum='SINGLE_SELECT:Checkpoint',
@@ -78,8 +78,14 @@ class Handler(BaseHTTPRequestHandler):
             q = {k:v[-1] for k,v in parse_qs(parsed.query).items()}
             if path == '/projects':
                 if method == 'GET':
-                    return self.send(200, {'projects': STORE.projects(), 'testProject': None if DEMO else test_project()})
+                    return self.send(200, {'projects': STORE.projects(), 'projectTemplate': None if DEMO else project_template()})
                 value = validate(json.loads(raw))
+                previous = next((p for p in STORE.projects() if p['id'] == value['id']), None)
+                if previous:
+                    scope_changed = any(previous.get(k) != value.get(k) for k in ('sources', 'repos'))
+                    for choice, field in (('iteration', 'iterationField'), ('epic', 'enum'), ('milestone', 'milestoneRepo')):
+                        if scope_changed or previous.get(field) != value.get(field):
+                            value[choice] = ''
                 STORE.save_project(value)
                 return self.send(200, value)
             if path in ('/catalog', '/project-report') and method == 'GET':
@@ -87,8 +93,6 @@ class Handler(BaseHTTPRequestHandler):
                     value = validate(dict(name='catalog', sources=json.loads(q.get('sources', '[]'))))
                 else:
                     value = next((v for v in STORE.projects() if v['id'] == q.get('id')), None)
-                    if q.get('id') == 'test-resources' and not DEMO:
-                        value = test_project()
                     if value is None and q.get('id') != 'demo':
                         return self.send(404, {'error':'projectが見つかりません。'})
                     if value is None:
