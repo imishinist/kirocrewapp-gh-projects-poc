@@ -1,0 +1,217 @@
+import {test,expect,type Page} from '@playwright/test'
+import {readFile} from 'node:fs/promises'
+import {build} from 'esbuild'
+import {execFileSync} from 'node:child_process'
+import {basename,join} from 'node:path'
+
+// The production entry is served byte-for-byte, with the existing isolated SDK provider.
+async function production(page:Page){
+ const runtime=await build({entryPoints:['e2e/runtime.tsx'],bundle:true,write:false,format:'esm',platform:'browser',define:{'process.env.NODE_ENV':'"production"'}})
+ const imports=Object.fromEntries(['react','react-dom','react-dom/client','react/jsx-runtime','@kirocrew/app-sdk'].map(name=>[name,'/runtime.mjs']))
+ await page.route('**/runtime.mjs',route=>route.fulfill({contentType:'text/javascript',body:runtime.outputFiles[0].text}))
+ await page.route(/\/dist\/index\.mjs(?:\?.*)?$/,async route=>route.fulfill({contentType:'text/javascript',body:await readFile('dist/index.mjs','utf8')}))
+ await page.route('**/e2e/artifact.html',async route=>{
+  const html=(await readFile('e2e/artifact.html','utf8')).replace("import manifest from '../../app.json';",'const manifest='+await readFile('../app.json','utf8')+';').replace("post:()=>Promise.reject(Error('read only'))",`post:async(path,body)=>{if(!path.startsWith('/apps/gh-projects-insights/api/'))throw Error('invalid API mount');const r=await fetch(path.replace('/apps/gh-projects-insights/api/','/api/'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.error);return d}`)
+  await route.fulfill({contentType:'text/html',body:html.replace('<script type="module">',`<script type="importmap">${JSON.stringify({imports})}</script><script type="module">`)})
+ })
+}
+
+async function fixture(page:Page){
+ const demo=await (await page.request.get('/api/project-report?id=demo')).json()
+ const config={id:'A',name:'A',sources:[{owner:'owner',kind:'user',number:1}],repos:[],iterationField:'ITERATION:Sprint',numeric:'NUMBER:ストーリーポイント',enum:'SINGLE_SELECT:チェックポイント',statusField:'SINGLE_SELECT:Status',epic:'バリデーション',milestone:demo.milestone}
+ let saved=[config,{...config,id:'B',name:'B'}]
+ const calls:any[]=[],replies:any[]=[]
+ let failSave=false,delay:(s:any)=>number=()=>0
+ await page.route('**/api/projects',async route=>{
+  if(route.request().method()==='GET')return route.fulfill({json:{projects:saved}})
+  const value=route.request().postDataJSON()
+  if(failSave)return route.fulfill({status:503,json:{error:'fixture save failure'}})
+  saved=saved.map(p=>p.id===value.id?value:p)
+  await route.fulfill({json:value})
+ })
+ await page.route('**/api/project-report?**',async route=>{
+  const q=new URL(route.request().url()).searchParams,selection=JSON.parse(q.get('selection')||'{}')
+  calls.push({id:q.get('id'),selection,refresh:q.get('refresh')})
+  // Real backend computation over the declared synthetic data, not frozen response numbers.
+  const response=await page.request.get('/api/project-report?'+new URLSearchParams({id:'demo',selection:JSON.stringify(selection)}))
+  const packet=await response.json()
+  await new Promise(resolve=>setTimeout(resolve,delay(selection)))
+  await route.fulfill({json:packet})
+  replies.push(selection)
+ })
+ return {demo,calls,replies,setDelay:(fn:(s:any)=>number)=>{delay=fn},setFail:(value:boolean)=>{failSave=value}}
+}
+
+test('production selections reach the API and numbers; epic and refresh keep chart nodes and open tables',async({page})=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
+ const f=await fixture(page);await production(page)
+ let documents=0;page.on('request',r=>{if(r.isNavigationRequest())documents++})
+ await page.goto('/e2e/artifact.html')
+ await expect(page.getByRole('row',{name:'12月 後半 20 10',exact:false})).toBeVisible()
+ await page.getByRole('combobox',{name:'デモの集計'}).selectOption('')
+ await expect(page.getByRole('row',{name:'12月 後半 6 3',exact:false})).toBeVisible()
+ expect(f.calls.at(-1).selection.numeric).toBe('')
+ const epic=page.locator('[data-panel=epic]')
+ await epic.locator('summary').click()
+ await epic.scrollIntoViewIfNeeded()
+ const before=await epic.locator('tbody').textContent()||''
+ await page.evaluate(()=>{(window as any).charts=[...document.querySelectorAll('.recharts-wrapper')];(window as any).scrollBefore=scrollY})
+ f.setDelay(()=>500)
+ await page.getByRole('combobox',{name:'epic',exact:true}).selectOption('新規登録')
+ await expect(epic).toHaveAttribute('aria-busy','true')
+ for(const name of ['burn','release','velocity','flow'])await expect(page.locator(`[data-panel=${name}]`)).toHaveAttribute('aria-busy','false')
+ expect(await page.evaluate(()=>(window as any).charts.every((node:any)=>node.isConnected))).toBe(true)
+ await expect(epic).toHaveAttribute('aria-busy','false')
+ await expect(epic.locator('tbody')).not.toHaveText(before)
+ expect(await epic.locator('details').evaluate(node=>(node as HTMLDetailsElement).open)).toBe(true)
+ expect(await page.evaluate(()=>Math.abs(scrollY-(window as any).scrollBefore))).toBeLessThan(3)
+ expect(await page.evaluate(()=>(window as any).charts.every((node:any,n:number)=>node===document.querySelectorAll('.recharts-wrapper')[n]))).toBe(true)
+ expect(f.calls.at(-1).selection.epic).toBe('新規登録')
+ const release=page.locator('[data-panel=release]')
+ await release.locator('summary').click()
+ const releaseBefore=await release.locator('tbody').textContent()||''
+ await page.getByRole('combobox',{name:'マイルストーン',exact:true}).selectOption('demo-m1')
+ await expect(release).toHaveAttribute('aria-busy','true')
+ await expect(epic).toHaveAttribute('aria-busy','false')
+ await expect(release).toHaveAttribute('aria-busy','false')
+ await expect(release.locator('tbody')).not.toHaveText(releaseBefore)
+ expect(f.calls.at(-1).selection.milestone).toBe('demo-m1')
+ await page.getByRole('combobox',{name:'バーンのIteration'}).selectOption('demo-i6')
+ await expect(page.locator('[data-panel=burn]')).toHaveAttribute('aria-busy','true')
+ await expect(page.locator('[data-panel=velocity]')).toHaveAttribute('aria-busy','false')
+ await expect(page.getByText('このIterationのissueは0件です。他のパネルは全Iterationを表示します。')).toBeVisible()
+ await expect(page.getByRole('row',{name:'12月 後半 6 3',exact:false})).toBeVisible()
+ expect(f.calls.at(-1).selection.iteration).toBe('demo-i6')
+ await page.getByRole('button',{name:'再読取',exact:true}).click()
+ await expect(page.locator('[data-panel=flow]')).toHaveAttribute('aria-busy','true')
+ await expect(page.locator('[data-panel=flow]')).toHaveAttribute('aria-busy','false')
+ expect(f.calls.at(-1).refresh).toBe('1')
+ await page.getByRole('combobox',{name:'epic',exact:true}).selectOption('更新')
+ await expect(epic).toHaveAttribute('aria-busy','false')
+ expect(f.calls.at(-1).refresh).toBe(null)
+ expect(await page.evaluate(()=>(window as any).charts.every((node:any)=>node.isConnected))).toBe(true)
+ expect(documents).toBe(1)
+ expect(errors).toEqual([])
+ await test.info().attach('selection-requests.json',{body:JSON.stringify(f.calls,null,2),contentType:'application/json'})
+})
+
+test('reverse replies cannot restore an old epic; failed saves retain choices across projects and can retry',async({page})=>{
+ const f=await fixture(page);await production(page)
+ await page.goto('/e2e/artifact.html')
+ const epic=page.getByRole('combobox',{name:'epic',exact:true}),project=page.getByRole('combobox',{name:'プロジェクト',exact:true})
+ await expect(epic).toHaveValue('バリデーション')
+ f.setDelay(s=>s.epic==='新規登録'?900:50)
+ f.setFail(true)
+ await epic.selectOption('新規登録')
+ await epic.selectOption('更新')
+ await expect(page.locator('[data-panel=epic] .scope')).toContainText('更新 / 全Iteration')
+ await expect(page.getByRole('alert')).toContainText('保存に失敗しました')
+ await project.selectOption('B')
+ await expect(epic).toHaveValue('バリデーション')
+ await expect(page.getByRole('alert')).toHaveCount(0)
+ await project.selectOption('A')
+ await expect(epic).toHaveValue('更新')
+ await expect(page.getByRole('alert')).toContainText('保存に失敗しました')
+ f.setFail(false)
+ await page.getByRole('button',{name:'選択を再保存'}).click()
+ await expect(page.getByRole('alert')).toHaveCount(0)
+ // Wait for the earlier reply itself, not a timing guess.
+ await expect.poll(()=>f.replies.some(c=>c.epic==='新規登録')).toBe(true)
+ await expect(epic).toHaveValue('更新')
+ await expect(page.locator('[data-panel=epic] .scope')).toContainText('更新 / 全Iteration')
+ await page.reload()
+ await expect(epic).toHaveValue('更新')
+})
+
+test('receipt project entry is separate from synthetic demo and does not save configuration',async({page})=>{
+ const demo=await (await page.request.get('/api/project-report?id=demo')).json()
+ const receipt=JSON.parse(await readFile('../fixtures/test-resources.json','utf8'))
+ const config={id:'test-resources',name:'実テスト • Project13',builtin:true,sources:[{owner:'imishinist',kind:'user',number:13}],iterationField:'ITERATION:Sprint',statusField:'SINGLE_SELECT:Status'}
+ const writes:string[]=[];page.on('request',r=>{if(r.method()==='POST')writes.push(r.url())})
+ await page.route('**/api/projects',r=>r.fulfill({json:{projects:[],testProject:config}}))
+ // Explicit isolated transport fixture. This is not the live GitHub evidence.
+ await page.route('**/api/project-report?**',r=>r.fulfill({json:{...demo,data:{...demo.data,demo:false,title:'Receipt fixture'}}}))
+ await page.goto('/e2e/interactive.html')
+ await page.getByRole('combobox',{name:'プロジェクト',exact:true}).selectOption('test-resources')
+ await expect(page.getByRole('link',{name:'Project13を開く'})).toHaveAttribute('href',receipt.project)
+ await expect(page.getByText('GitHub • 読取専用',{exact:true})).toBeVisible()
+ await page.getByRole('combobox',{name:'集計単位'}).selectOption('NUMBER:ストーリーポイント')
+ await page.getByRole('combobox',{name:'epic',exact:true}).selectOption('更新')
+ expect(writes).toEqual([])
+})
+
+test('opt-in live receipt read with production ESM and installed host light/dark CSS',async({page})=>{
+ test.skip(process.env.GPI_LIVE_READ!=='1'||!process.env.GPI_HOST_ASSETS,'Needs explicit read-only GitHub opt-in and installed host CSS')
+ test.setTimeout(90000)
+ const live=JSON.parse(execFileSync('python3',['-c',`
+import json,time
+from backend.server import test_project
+from backend.github import fetch_project,resolve,fetch_repository_milestones
+from backend.projects import merge_projects
+p=test_project()
+d=merge_projects([fetch_project(resolve(s['owner'],s['number'],s['kind'])) for s in p['sources']])
+m=fetch_repository_milestones(p['milestoneRepo'].removeprefix('https://github.com/'))
+known={i['id']:i for i in d['issues']}
+d.update(milestoneCatalog=m['milestones'],milestoneIssues=[known.get(i['id'],i) for i in m['issues']])
+at=time.time()
+observed=dict(at=at,fields=[f['id'] for f in d['fields']],issues=[dict(id=i['id'],fields=i['fields'],state=i['state'],repo=i['repo']) for i in d['issues']])
+print(json.dumps(dict(project=p,data=d,syncedAt=at,observations=[observed],stale=False)))
+`],{cwd:'..',encoding:'utf8',timeout:80000}))
+ expect(live.data.issues).toHaveLength(6)
+ expect(new Set(live.data.issues.map((i:any)=>i.repo)).size).toBe(2)
+ const requests:any[]=[]
+ await page.route('**/api/projects',r=>r.fulfill({json:{projects:[],testProject:live.project}}))
+ await page.route('**/api/project-report?**',async route=>{
+  const q=new URL(route.request().url()).searchParams
+  if(q.get('id')!=='test-resources')return route.fulfill({status:404,json:{error:'Select the real test entry'}})
+  const selection={...live.project,...JSON.parse(q.get('selection')||'{}')};requests.push(selection)
+  // Current GitHub bytes; isolated transport and one fresh local observation only.
+  const computed=JSON.parse(execFileSync('python3',['-c',`import json,sys;from backend.projects import charts;p=json.load(sys.stdin);print(json.dumps(charts(p['data'],p['selection'],p['observations'])))`],{cwd:'..',encoding:'utf8',input:JSON.stringify({...live,selection})}))
+  await route.fulfill({json:{...live,...computed}})
+ })
+ await production(page)
+ await page.goto('/e2e/artifact.html')
+ await page.getByRole('combobox',{name:'プロジェクト',exact:true}).selectOption('test-resources')
+ await expect(page.getByRole('link',{name:'Project13を開く'})).toBeVisible()
+ await expect(page.locator('.recharts-wrapper')).toHaveCount(5)
+ const epic=page.locator('[data-panel=epic]')
+ await epic.locator('summary').click()
+ await page.getByRole('combobox',{name:'epic',exact:true}).selectOption('新規登録')
+ await expect(epic.locator('.scope')).toContainText('新規登録 / 全Iteration · 2件')
+ const countValues=await epic.locator('tbody').textContent()||''
+ await page.getByRole('combobox',{name:'epic',exact:true}).selectOption('更新')
+ await expect(epic.locator('.scope')).toContainText('更新 / 全Iteration · 2件')
+ await expect(epic.locator('tbody')).toHaveText(countValues)
+ await expect(epic.locator('.comparison')).toContainText('対象の数値が同じため、形は同じです。')
+ await page.getByRole('combobox',{name:'集計単位'}).selectOption('NUMBER:Points')
+ await expect(epic.locator('.scope')).toContainText('単位: Points')
+ await expect(epic.locator('tbody')).not.toHaveText(countValues)
+ expect(requests.at(-1)).toMatchObject({numeric:'NUMBER:Points',epic:'更新'})
+ const host=process.env.GPI_HOST_ASSETS!
+ const hostCss=await readFile(join(host,'first-load-shared-BATq6wAH.css'),'utf8')
+ await page.route('**/*.woff2',async route=>{
+  const path=new URL(route.request().url()).pathname
+  const file=path.startsWith('/fonts/')?join(host,'..',path.slice(1)):join(host,basename(path))
+  try{await route.fulfill({contentType:'font/woff2',body:await readFile(file)})}catch{await route.fulfill({status:404,body:''})}
+ })
+ await page.addStyleTag({content:hostCss})
+ await page.evaluate(()=>document.fonts.ready)
+ await page.setViewportSize({width:1440,height:1800})
+ const styles:any[]=[]
+ for(const theme of ['light','dark']){
+  await page.evaluate(t=>{document.documentElement.dataset.theme=t;document.documentElement.dataset.mode=t;scrollTo(0,0)},theme)
+  const result=await page.evaluate(()=>{
+   const app=getComputedStyle(document.querySelector('main.gpi')!),body=getComputedStyle(document.body),heading=getComputedStyle(document.querySelector('main.gpi h2')!),select=getComputedStyle(document.querySelector('main.gpi select')!),root=getComputedStyle(document.documentElement)
+   return {font:app.fontFamily,hostFont:body.fontFamily,weight:app.fontWeight,headingWeight:heading.fontWeight,headingSize:heading.fontSize,formWeight:select.fontWeight,text:app.color,bg:app.backgroundColor,tokenText:root.getPropertyValue('--text').trim(),tokenBg:root.getPropertyValue('--bg').trim()}
+  })
+  expect(result.font).toBe(result.hostFont)
+  expect(result.weight).toBe('400');expect(result.headingWeight).toBe('600');expect(result.headingSize).toBe('16px');expect(result.formWeight).toBe('500')
+  expect(result.text).toBe(theme==='light'?'rgb(63, 63, 70)':'rgb(228, 228, 231)')
+  expect(result.bg).toBe(theme==='light'?'rgb(250, 250, 250)':'rgb(18, 20, 26)')
+  styles.push({theme,...result})
+  await page.screenshot({path:join(process.env.KIROCREW_SCRATCH!,'ui-data-feedback-'+theme+'.png'),animations:'disabled'})
+ }
+ await page.setViewportSize({width:390,height:844})
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ await test.info().attach('live-receipt-summary.json',{body:JSON.stringify({syncedAt:live.syncedAt,issues:live.data.issues.map((i:any)=>({url:i.url,state:i.state,fields:i.fields})),requests,styles},null,2),contentType:'application/json'})
+})

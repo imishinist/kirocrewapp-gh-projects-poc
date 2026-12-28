@@ -15,7 +15,7 @@ def validate(value):
     for key in ('id', 'name'):
         if not isinstance(value.get(key), str) or not 1 <= len(value[key]) <= 100:
             raise ValueError(key)
-    if value['id'] == 'demo':
+    if value['id'] in ('demo', 'test-resources'):
         raise ValueError('reserved id')
     sources = value.get('sources')
     if not isinstance(sources, list) or not 1 <= len(sources) <= 20:
@@ -158,7 +158,12 @@ def charts(data, selection, observations, now=None):
             status = issue['fields'].get(selection.get('statusField')) or '未設定'
             counts[status] = counts.get(status, 0) + weight(issue, numeric)
         flow.append(dict(at=datetime.fromtimestamp(observation['at'], timezone.utc).isoformat(), values=counts))
+    epic_issues = [i for i in issues if (i['fields'].get(enum) or '未設定') == epic] if enum else []
+    release_issues = [i for i in data.get('milestoneIssues', data['issues']) if (i.get('milestone') or {}).get('id') == milestone and i['repo'] == milestone_repo]
+    current_issues = [i for i in issues if i['fields'].get(iteration_field) == selection['iteration']] if selection['iteration'] else []
+    unit = next((f['name'] for f in data['fields'] if f['id'] == numeric), 'issue件数')
     return dict(report=result, currentIteration=selection['iteration'], epics=epics, epic=epic, milestones=list(milestones.values()), milestone=milestone,
-                epicBurn=burndown_series([i for i in issues if (i['fields'].get(enum) or '未設定') == epic], iterations, today, tz, numeric) if enum else [],
-                releaseBurn=burndown_series([i for i in data.get('milestoneIssues', data['issues']) if (i.get('milestone') or {}).get('id') == milestone and i['repo'] == milestone_repo], iterations, today, tz, numeric) if milestone else [], flow=flow, flowExcludedNumeric=flow_excluded_numeric,
+                scopes=dict(unit=unit, project=len(issues), iteration=len(current_issues) if selection['iteration'] else None, epic=len(epic_issues), release=len(release_issues), releaseRepo=milestone_repo),
+                epicBurn=burndown_series(epic_issues, iterations, today, tz, numeric) if enum else [],
+                releaseBurn=burndown_series(release_issues, iterations, today, tz, numeric) if milestone else [], flow=flow, flowExcludedNumeric=flow_excluded_numeric,
                 evidence='バーンは現在の割当・数値による再構成。予定は開始日観測の参考値で、計画確定値ではありません。Statusは同期時の実測のみ。観測前・観測間は不明。リリースは指定repoの現在のmilestone所属・Numberで全体を再構成。過去のmilestone割当・Number変更は不明。数値未取得のissueがある期間は不明。'+(f' CFDのNumber未観測: {flow_excluded_numeric}点は不明として除外。' if flow_excluded_numeric else ''))

@@ -35,6 +35,7 @@ test('logical demo dashboard renders all five charts and labels synthetic histor
  await expect(page.getByRole('heading',{name:'ベロシティ',exact:true})).toBeVisible()
  await expect(page.getByRole('heading',{name:'累積フロー図'})).toBeVisible()
  await expect(page.locator('.recharts-wrapper')).toHaveCount(5)
+ await page.getByText('データと履歴の範囲',{exact:true}).click()
  await expect(page.getByText('2026-12-25基準', {exact:false})).toBeVisible()
  await expect(page.getByText('架空のStatus履歴を積み上げます。実測履歴ではありません。')).toBeVisible()
  await page.screenshot({path:'../evidence/projects-dashboard.png'})

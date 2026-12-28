@@ -4,7 +4,14 @@
 .gpi textarea{font:inherit;min-height:90px;padding:10px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;width:100%;resize:vertical}
 .gpi .chart{height:270px;width:100%;min-width:0;margin-top:18px}
 .gpi .chart svg{max-height:none}
-.gpi .chart .recharts-default-tooltip{color:#172b4d}
-.gpi .chart text{fill:var(--muted)}
+.gpi .chart .recharts-default-tooltip{color:var(--ink);background:var(--surface)!important;border-color:var(--line)!important}
+.gpi .chart text{fill:var(--gpi-muted);font-family:inherit;font-weight:500}
+.gpi .chart .recharts-cartesian-grid line{stroke:var(--line)}
+.gpi .chart .recharts-tooltip-cursor{fill:var(--bg-hover,#f0f0f0)}
 .gpi .grid>section{min-width:0}
+.gpi [data-panel]{position:relative}
+.gpi .panel-status{position:absolute;top:20px;right:20px;color:var(--gpi-accent);font-size:12px;font-weight:500;background:var(--surface)}
+.gpi .scope{font-size:13px;color:var(--gpi-muted)}
+.gpi .comparison{min-height:20px;margin:-10px 0 10px;font-size:12px;color:var(--gpi-muted)}
+.gpi .unit-select{max-width:300px;margin-bottom:20px}
 @media(max-width:800px){.gpi .project-settings{grid-template-columns:1fr}.gpi .project-settings aside{flex-direction:row;flex-wrap:wrap}.gpi header{gap:12px;flex-wrap:wrap}}

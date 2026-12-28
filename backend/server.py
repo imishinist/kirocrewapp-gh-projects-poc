@@ -20,6 +20,17 @@ DEMO = '--demo' in sys.argv
 STORE = None
 
 
+def test_project():
+    """Read the dedicated receipt without creating or replacing saved settings."""
+    receipt = json.loads((ROOT/'fixtures/test-resources.json').read_text())
+    _, kind, owner, _, number = urlsplit(receipt['project']).path.split('/')
+    return dict(id='test-resources', name='実テスト • Project13', builtin=True,
+                sources=[dict(kind='organization' if kind == 'orgs' else 'user', owner=owner, number=int(number))],
+                repos=['https://github.com/'+r for r in receipt['repos']],
+                iterationField='ITERATION:Sprint', numeric='', enum='SINGLE_SELECT:Checkpoint',
+                statusField='SINGLE_SELECT:Status', milestoneRepo='https://github.com/'+receipt['repos'][0])
+
+
 def authorized(header, method, target, body):
     # Use the host implementation so the signed raw request target is preserved.
     # Missing SDK or secret fails closed, including in standalone installations.
@@ -67,7 +78,7 @@ class Handler(BaseHTTPRequestHandler):
             q = {k:v[-1] for k,v in parse_qs(parsed.query).items()}
             if path == '/projects':
                 if method == 'GET':
-                    return self.send(200, {'projects': STORE.projects()})
+                    return self.send(200, {'projects': STORE.projects(), 'testProject': None if DEMO else test_project()})
                 value = validate(json.loads(raw))
                 STORE.save_project(value)
                 return self.send(200, value)
@@ -76,6 +87,8 @@ class Handler(BaseHTTPRequestHandler):
                     value = validate(dict(name='catalog', sources=json.loads(q.get('sources', '[]'))))
                 else:
                     value = next((v for v in STORE.projects() if v['id'] == q.get('id')), None)
+                    if q.get('id') == 'test-resources' and not DEMO:
+                        value = test_project()
                     if value is None and q.get('id') != 'demo':
                         return self.send(404, {'error':'projectが見つかりません。'})
                     if value is None:
@@ -93,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
                         for source in value['sources']:
                             parts.append(fetch_project(resolve(source['owner'], source['number'], source['kind'])))
                         return merge_projects(parts)
-                    packet = STORE.sync(key, load_logical)
+                    packet = STORE.sync(key, load_logical, ttl=0 if q.get('refresh') == '1' else 300)
                     data = packet['data']
                     observations = STORE.observations(key)
                 if path == '/catalog':
@@ -101,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
                 selection = dict(value, **json.loads(q.get('selection', '{}')))
                 if value.get('milestoneRepo') and not demo:
                     repo = value['milestoneRepo'].removeprefix('https://github.com/').rstrip('/')
-                    milestone_packet = STORE.sync('repo-milestones:'+repo, lambda:fetch_repository_milestones(repo))
+                    milestone_packet = STORE.sync('repo-milestones:'+repo, lambda:fetch_repository_milestones(repo), ttl=0 if q.get('refresh') == '1' else 300)
                     known = {i['id']:i for i in data['issues']}
                     data = dict(data, milestoneCatalog=milestone_packet['data']['milestones'], milestoneIssues=[known.get(i['id'], i) for i in milestone_packet['data']['issues']])
                     packet = dict(packet, data=data)

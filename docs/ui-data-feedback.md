@@ -1,0 +1,169 @@
+# UI・実テスト・選択更新の修正
+
+2026-12-28。対象はPR #4の手元作業木。公開・host更新は行わない。
+
+## 原因と修正
+
+| 症状 | 原因 | 修正 |
+|---|---|---|
+| 本体と文字・色が違う | `system-ui`を固定し、本体にない`--bg-primary`等を参照 | 本体の`--font-body`、`--bg`、`--text`、`--card`、`--border`等を継承 |
+| 保存済projectの単位変更が効かない | report要求で保存済iteration/epic/milestoneだけを採用。選択したnumericを落としていた | 保存値へ画面の選択を上書きし、numericも要求へ渡す |
+| epic変更で全グラフが消える | effect冒頭の`setPacket(null)`で画面全体がunmount | 前のpacketと各projectのpacketを保持。必要なパネルだけ`aria-busy` |
+| 保存失敗が分からない | 画面の選択と保存結果を区別しにくい | project別の未保存エラーと「選択を再保存」。画面内の選択は保持 |
+| 同じ形の理由が不明 | 範囲・件数・単位が不明 | 各パネルに範囲と件数・単位、同値なら同値の説明 |
+| テストデータへの入口がない | 架空デモだけが組込み | receiptを参照する読取専用の「実テスト • Project13」を追加 |
+
+最新要求だけが画面を更新する。遅延した古い返答は採用しない。
+選択保存は、従来どおりproject単位で直列にする。
+設定保存が失敗した場合、未保存設定をreport用の正しい設定として残さない。
+
+## 本体の参照元
+
+`/Applications/KiroCrew.app/Contents/Resources/app.asar`の目録を読取。
+ここはElectron側の資産で、ページのCSSは含まなかった。
+実際にインストールされているページ資産は、次の配下にある。
+
+`/Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/lib/python3.12/site-packages/kiro_crew/static/dist/`
+
+- `vendor/kirocrew-app-sdk.d.ts`：公式`useAppApi`とAppHost内providerの契約。既存のproviderとAPI prefixを維持した。SDKに汎用フォーム部品の公開exportはないため、未公開の本体JS部品はimportしない。
+- `assets/first-load-shared-BATq6wAH.css`：実際のbody字体、light/dark palette、radius、フォームの字体継承。
+- `assets/first-load-shared-PZm6Sj7V.js`：共通見出し・buttonの実際のclass。見出し`text-base font-semibold`、button`text-[13px]`、角丸6px・枠線・余白。
+- `assets/tabsPill-DewiM9B2.js`：12px/500、背景`bg-bg-elevated`、選択色`text-accent`、角丸8px/6px。
+
+CSS SHA-256: `39d3697dd55482c9d0fabe861c5d45999c8333f44254cb01d082f7c24c298ede`。
+共通JS SHA-256: `b00e0f400cd6852da68adb76d5dcc80457d6d12784ae70674fdab0b7415ea3a4`。
+tabsPill SHA-256: `a27b665390ad83213a7af9533433becea4d3d5050e7d8eaadbf739d7a6e6842f`。
+
+| 箇所 | 本体に合わせる値 |
+|---|---|
+| 本文 | `--font-body`、14px、400、1.55 |
+| 見出し | 16px、600、`--text-strong` |
+| フォーム | 同じ字体、14px、500 |
+| ラベル | 13px、500 |
+| タブ | 12px、500 |
+| 背景・枠 | `--bg`、`--card`、`--border` |
+| 操作色・focus | `--accent`、2px outline |
+| 角丸 | `--radius-sm/md/lg` |
+
+lightの本文は`#3f3f46`、背景は`#fafafa`。
+darkの本文は`#e4e4e7`、背景は`#12141a`。
+インストール済CSSをそのまま読み、computed styleで本体bodyとの字体一致を確認する。
+themeの色・字体変更はCSS変数を通して引き継ぐ。
+独自の字体、別のテーマ、steeringによる再デザインは加えない。
+
+## 実テストの開き方
+
+1. 更新したCrew版の「Projects分析」を開く。
+2. 「プロジェクト」から「実テスト • Project13」を選ぶ。
+3. 「集計単位」をissue件数またはPointsへ変える。
+4. 各パネルのIteration、epic、マイルストーンを変える。
+5. 「再読取」でGitHubを再同期する。
+
+入口は`fixtures/test-resources.json`を読む。
+既存projectを作り直さず、既存設定へのPOSTもしない。
+組込みidは`test-resources`。POSTによる上書きは拒否する。
+組込みの選択は画面内で保持し、通常の保存済projectの選択は従来どおり保存する。
+
+参照先は[Project13](https://github.com/users/imishinist/projects/13)。
+Project全体ではreceiptにある2repoを含む。
+リリースは既定では`imishinist/kirocrewapp-gh-projects-poc`のmilestoneに限定する。
+各パネルにもそのrepoを表示する。
+別repoのリリースは通常のproject設定で選べる。
+
+署名付きApp API経路とGitHub読取権限が必要。
+公開`--demo`サーバーには、この入口も実データも渡さない。
+公開デモは「架空データ」と明記し、Crew版の実テスト入口を案内する。
+privateのテストrepoを、公開デモから見られるようにはしない。
+
+## live GitHub読取の証拠
+
+2026-12-28に`gh project view/field-list/item-list`、2repoの`gh api`、6issueの`gh issue list --state all`を読取。
+続いて本番adapterの`resolve`、`fetch_project`、`fetch_repository_milestones`で再読取した。
+16fields、6issues、2repoを確認。issue・field・milestoneへの書込はない。
+
+| 対象 | 内容 |
+|---|---|
+| Project | Kiro Projects App Test 2026-12-25 |
+| repo 1 | imishinist/kirocrewapp-gh-projects-poc |
+| repo 2 | imishinist/kirocrewapp-gh-projects-test-data |
+| 各repo #1 | CLOSED / Done / Points 0 |
+| 各repo #2 | OPEN / Done / Points 1 |
+| 各repo #3 | OPEN / Todo / Points 2 |
+| Sprint 1 | 2026-12-21開始、14日 |
+| Sprint 2 | 2027-01-04開始、14日 |
+
+StatusのDoneとissueのCLOSEDは同じとは限らない。
+完了判定は既存どおりstateと完了・再開履歴を使う。
+Statusは累積フローに使う。片方へ勝手に合わせない。
+
+12/28時点のSprint 1の値。各セルは件数 / Points。
+
+| 範囲 | 追加 | 消化 | 残量 |
+|---|---:|---:|---:|
+| バリデーション | 2 / 0 | 2 / 0 | 0 / 0 |
+| 新規登録 | 2 / 2 | 0 / 0 | 2 / 2 |
+| 更新 | 2 / 4 | 0 / 0 | 2 / 4 |
+| 既定リリース | 3 / 3 | 1 / 0 | 2 / 3 |
+
+新規登録と更新は、件数では同じ形になる。
+Pointsでは2と4に変わる。表示が同じことだけでは不具合と決めない。
+全体も総量はどちらも6だが、残量は4件と6 Pointsに分かれる。
+Sprint 2はissueなし。全Iteration比較とepic・リリースの値は残す。
+未来期間・観測していない計画は、0にせず不明のまま。
+
+## 選択の適用範囲
+
+| 操作 | 要求 | 更新表示 |
+|---|---|---|
+| Project | id・そのprojectの選択 | そのProject |
+| Iteration | selection.iteration | 通常バーン |
+| epic | selection.epic | epicバーン |
+| milestone | selection.milestone | リリース |
+| 単位 | selection.numeric | 全パネル |
+| 再読取 | refresh=1 | 全パネル |
+
+再読取以外の選択変更は、通常の5分cacheを利用する。
+再読取の後も、以降の選択が毎回強制同期になることはない。
+更新中もグラフを取り外さず、「前の値を表示」と示す。
+数値に添える範囲と単位は、表示中の返答に合わせる。
+
+## 検証と区別
+
+最終結果：通常Pythonは64件中63成功・SDK未接続の1件skip。
+インストール済SDKのPythonで、その署名照合1件も別途成功。
+既存ChromeのPlaywrightは、live読取を含む全21件が成功。
+production ESM、公開previewの両buildも成功。previewには既存のbundle size警告がある。
+
+- Python API試験：署名入口、公開デモの分離、receipt入口の設定保持、Number変更、cacheと強制同期、既存DB再起動・migration。
+- Chrome + production ESM：`dist/index.mjs`をViteで変換せずimport。ブラウザー内に`process`はなく、API provider/prefixを維持する。
+- 隔離fixture試験：実backendの架空デモ計算へ選択値を渡す。要求値、返答の表、各パネルのbusy、全chart DOM、開いた表、scroll差3px未満、document要求1回を確認。
+- 遅延試験：900msと50msの逆順返答、保存503、再保存、A→B→A、reload後の保存値を確認。別Projectに保存エラーを混ぜない。
+- live読取＋隔離描画：上記adapterが取得した実GitHubデータを、そのまま`charts`へ渡す。通信とSDK providerだけを試験用に差し替える。過去の観測を作らず、取得時点の1観測だけを使う。
+- 本体CSSをそのまま読み、light/darkのcomputed字体・太さ・色をassert。1440×1800の画像を読んで確認。390px幅の横はみ出しも確認。
+
+再実行は`ui`ディレクトリで行う。実読取と本体CSSの試験だけ明示opt-in。
+
+```sh
+npm run build
+CHROME_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' \
+GPI_LIVE_READ=1 \
+GPI_HOST_ASSETS='/Applications/KiroCrew.app/Contents/Resources/backend-dist/kirocrew-backend/lib/python3.12/site-packages/kiro_crew/static/dist/assets' \
+npx playwright test e2e/ui-data-feedback.spec.ts
+```
+
+本体資産のfilenameはインストール版に対応する。
+版が変わった場合、出典とopt-in試験のfilenameを再確認する。
+通常の試験にはGitHub接続も本体CSSも不要。
+
+画像はsession scratchの`ui-data-feedback-light.png`と`ui-data-feedback-dark.png`。
+各試験の添付JSONに、要求、実issueのstate/field、computed styleを残す。
+privateデータのsnapshotをリポジトリへ追加しない。
+
+## 限界
+
+本体AppHost内の実mount・正式更新は親の確認範囲。
+隔離SDK providerでの成功を、本体mount成功とは扱わない。
+本体dashboard browserの拒否は回避しない。認証API、設定、保護も変更しない。
+本体内の操作動画は未取得。静止画を部分更新の証拠には使わず、操作試験のDOM・要求・表のassertで区別した。
+spec.md、DB schema、保存済project、目標、過去観測の意味は変えない。
+手元commitまで。publish、push、新issue、追加レビューは行わない。
