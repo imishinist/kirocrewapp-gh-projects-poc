@@ -188,3 +188,82 @@ backend・実テスト入口・本体配色/字体・選択保存は変更しな
 全suiteは再実行しない。公開・push・updateは独立再確認まで保留する。
 修正後の限定2件はともに成功。両経路で5chartのDOM保持・表のopen・scroll差0pxを確認。
 production buildと型確認も成功。元Projectの再返答完了まで待って試験を閉じた。
+
+## 本人更新後の引継ぎと実Appの502
+
+2026-12-28 16:14 UTCの本人push/updateについて、親からexit 0・独立確認受理の報告。
+親の公開ESM照合値は`394b111a611a14c8957b84c6e27cd0069e64ff8d0db5ee253032c57cd73b1ec0`。
+このhashの公開bytesは本workerから再取得していない。
+公式CLI `kirocrew app info gh-projects-insights`で、enabled=trueと
+updatedAt=`2026-12-28T16:14:28Z`を直読した。これはbackend内の読取成功を意味しない。
+
+旧head `f340e6f6f27393577a018898047545e371e7d6a0`のCIは、両runを直読して成功を確認。
+
+- [push CI 52334425255](https://github.com/imishinist/kirocrewapp-gh-projects-poc/actions/runs/52334425255)：completed / success、head一致。
+- [pull_request CI 52334434441](https://github.com/imishinist/kirocrewapp-gh-projects-poc/actions/runs/52334434441)：completed / success、head一致。
+
+ただし本人の実Appから、次の502が報告されたため、itemは完了扱いにしない。
+
+```text
+読取に失敗しました。AppApiError: API 502: {"error":"ghを実行できません。認証と接続を確認してください。"}
+```
+
+### 分かったこと・分からないこと
+
+- 旧`backend/github.py`は、bare `gh`をsubprocessで起動していた。
+- `OSError`と`TimeoutExpired`の両方を、同じ文言に変えていた。
+- したがってこの文言だけでは、起動先不在・実行拒否・90秒timeout・認証のどれかを断定できない。
+- App専用の`/Users/taisuke/.kiro/crew/apps/gh-projects-insights/data/logs/backend.log`は0 bytes。元のerrnoや実AppのPATHは記録されていなかった。
+- 公式起動コード`apps/backend.py`は`minimal_env()`でPATH等の場所情報を維持し、standard sandbox内でbackendを起動する。
+- `apps/registry_pipeline/subprocess_env.py`の`minimal_env`もPATHをそのまま渡す。シェルの設定ファイルを読む契約ではない。
+- 同じ公式起動コードのNode解決には、macOS Dock起動のPATHがHomebrewを含まない例が明記されている。今回の実Appにも当たるかは未測定。
+- shellの`gh`は`/opt/homebrew/bin/gh`。実体はregular executable、mode 0555。この事実を、実Appからの実行成功には使わない。
+- workerには稼働中backend内のPATH/errnoを返す公式診断口がなく、実App環境の最小応答は未確認。
+
+### 今回の最小修正
+
+通常のPATH hitを先に使い、環境を書き換えない。
+実Appでは公式public backend SDKの`vetted_executable`でその実行先を検査する。
+PATHが空振りした場合だけ、同SDKの`provider_executable_candidates('gh')`を検査して最初の受理先を使う。
+アプリ独自のHomebrew絶対パス、ログインshell、shell=True、内部のhost gh runnerは使わない。
+PATH hitの拒否後に別候補へ逃げない。実Appで検査SDKがない場合も未検査の実行へ戻さない。
+SDKのないstandalone開発時だけ、従来の絶対PATH hitを維持する。候補場所は推測しない。
+子は既存のApp backendのsandboxを引き継ぎ、権限・認証・環境変数の追加は行わない。
+
+公開SDKの出典：インストール済パッケージの`apps/backend_sdk/tools.py`。
+`vetted_executable`はseam 46、`provider_executable_candidates`はseam 52。
+同ファイルは、どちらもcallerの可視範囲で検査するだけで、実行も権限追加もしないと定義している。
+このhostのSDK_LEVELは104。
+
+| code | 意味 |
+|---|---|
+| gh_resolver_unavailable | 安全な解決SDKなし |
+| gh_not_found | 利用可能候補なし |
+| gh_executable_refused | 本体検査で拒否 |
+| gh_resolver_failed | 実行先検査失敗 |
+| gh_spawn_failed | 起動OSError |
+| gh_timeout | 90秒timeout |
+| gh_exit_nonzero | 起動後の非zero |
+| gh_invalid_response | UTF-8/JSON不正 |
+
+APIは502を維持し、errorに加えて固定codeを返す。
+起動OSErrorは例外型・errno、非zeroは終了コードを表示する。
+ログも固定code・例外型・errno・候補の有無だけに絞る。
+argv、stdout、stderr、全環境、例外の生文言はログ/APIへ出さない。
+
+### 実測と限定回帰
+
+本体同梱Pythonからpublic SDKを実行したが、これはworkerプロセスであり実Appではない。
+通常PATHのghも、制御したGUI相当PATHの候補も、このworkerではSDK検査がNoneを返した。
+存在する実行可能ファイルでも、検査拒否を「未インストール」や「認証不良」と扱わない。
+拒否された実行先は起動せず、設定・環境の検査条件も緩めなかった。
+したがってこのprobeでGitHubの最小応答を取得したという主張はしない。
+
+`tests.test_gh_execution`、`tests.test_github`、`tests.test_api`の限定21件が成功。
+通常PATH優先、SDK候補の受理/拒否、旧SDKでの拒否、環境保持、起動不可/timeout/非zeroの分離、
+UTF-8/JSON、秘密を含む模擬出力の非表示、502のcode、既存のAPI・ページングを確認した。
+全suite、build、UI全確認は再実行していない。DB・製品設定・manifest・本体styleも変更していない。
+
+次の確認は、本人端末の既存update経路で新commitを入れた後の実App読取。
+新しいcode/errno、または読取専用の最小応答を実Appから確認するまで、原因確定・修正完了とはしない。
+本体内mount/APIの成功は引き続き未確認。workerからpush/update/publishはしない。

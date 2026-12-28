@@ -51,6 +51,19 @@ class ApiTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as e:urlopen(self.url+'/api/report')
         self.assertEqual(e.exception.code,401)
 
+    def test_github_timeout_is_502_with_a_safe_code(self):
+        import subprocess
+        with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
+            store = Store(Path(folder)/'test.db')
+            store.save_project(dict(id='p',name='Test',sources=[dict(owner='owner',kind='user',number=1)]))
+            with patch.object(server,'authorized',return_value=True), patch.object(server,'STORE',store), patch('backend.github.gh_executable',return_value='/trusted/gh'), patch('backend.github.subprocess.run',side_effect=subprocess.TimeoutExpired(['gh','hidden'],90,stderr='DO_NOT_LEAK_OUTPUT')):
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(self.url+'/api/project-report?id=p')
+            self.assertEqual(error.exception.code,502)
+            result = json.load(error.exception)
+            self.assertEqual(result['code'],'gh_timeout')
+            self.assertNotIn('DO_NOT_LEAK_OUTPUT',result['error'])
+
     def test_receipt_entry_reads_live_path_without_replacing_settings(self):
         from urllib.parse import urlencode
         fixture = json.loads((server.ROOT/'fixtures/demo-project.json').read_text())

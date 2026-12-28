@@ -161,7 +161,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError) as exc:
             return self.send(400, {'error': '入力を確認してください。'})
         except GitHubError as exc:
-            return self.send(502, {'error':str(exc)})
+            return self.send(502, {'error':str(exc), 'code':exc.code})
         except Exception:
             return self.send(500, {'error':'処理に失敗しました。データは上書きしていません。'})
 

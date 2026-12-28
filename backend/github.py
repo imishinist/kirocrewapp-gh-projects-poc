@@ -1,22 +1,82 @@
 """Read-only GitHub adapter. gh keeps credentials in the OS keyring."""
 import json
+import logging
+import os
 import re
+import shutil
 import subprocess
+
+log = logging.getLogger(__name__)
 
 
 class GitHubError(Exception):
-    pass
+    def __init__(self, message, code='github_read_failed'):
+        super().__init__(message)
+        self.code = code
+
+
+def gh_executable():
+    """Preserve PATH priority; an off-PATH candidate needs the host's public check."""
+    found = shutil.which('gh')
+    try:
+        from kiro_crew.apps import backend_sdk as sdk
+    except ImportError:
+        sdk = None
+    vetted = getattr(sdk, 'vetted_executable', None)
+    candidates = getattr(sdk, 'provider_executable_candidates', None)
+    if not callable(vetted):
+        # Standalone development keeps its existing PATH, never guesses install paths.
+        if found and os.path.isabs(found) and not os.environ.get('KIROCREW_APP_NAME'):
+            return found
+        log.warning('gh resolver: code=gh_resolver_unavailable path_found=%s', bool(found))
+        raise GitHubError('ghの安全な実行先を確認できません。実Appのbackend SDKとPATHを確認してください。', 'gh_resolver_unavailable')
+    if found:
+        accepted = vetted(found)
+        if accepted:
+            return accepted
+        # A refused PATH hit is not permission to try another executable.
+        log.warning('gh resolver: code=gh_executable_refused source=PATH')
+        raise GitHubError('PATH上のghは本体の実行ファイル検査で拒否されました。', 'gh_executable_refused')
+    present = False
+    if callable(candidates):
+        for candidate in candidates('gh'):
+            present = present or os.path.isfile(candidate)
+            accepted = vetted(candidate)
+            if accepted:
+                log.warning('gh resolver: PATH miss; accepted host SDK candidate')
+                return accepted
+    if present:
+        log.warning('gh resolver: code=gh_executable_refused source=SDK path_found=False candidate_present=True')
+        raise GitHubError('ghの候補はありますが、本体の実行ファイル検査で拒否されました。実Appの実行条件を確認してください。', 'gh_executable_refused')
+    log.warning('gh resolver: code=gh_not_found path_found=False candidate_present=False')
+    raise GitHubError('実Appから利用できるghが見つかりません。本体SDKの実行先検査とPATHを確認してください。', 'gh_not_found')
 
 
 def gh(args):
     try:
-        result = subprocess.run(['gh', *args], capture_output=True, text=True, timeout=90)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise GitHubError('ghを実行できません。認証と接続を確認してください。') from exc
+        executable = gh_executable()
+    except (OSError, RuntimeError) as exc:
+        log.warning('gh resolver: code=gh_resolver_failed type=%s', type(exc).__name__)
+        raise GitHubError('ghの実行先の検査に失敗しました。実Appの起動環境を確認してください。', 'gh_resolver_failed') from exc
+    try:
+        result = subprocess.run([executable, *args], capture_output=True, text=True, encoding='utf-8', timeout=90)
+    except subprocess.TimeoutExpired as exc:
+        log.warning('gh failure: code=gh_timeout timeout_seconds=90')
+        raise GitHubError('ghの読取が90秒でtimeoutになりました。GitHubの応答と接続を確認してください。', 'gh_timeout') from exc
+    except OSError as exc:
+        # Never log argv, the exception message, environment or captured output.
+        log.warning('gh failure: code=gh_spawn_failed type=%s errno=%s', type(exc).__name__, exc.errno)
+        raise GitHubError(f'ghを起動できません（{type(exc).__name__} / errno {exc.errno}）。実Appの実行先・権限・制限を確認してください。', 'gh_spawn_failed') from exc
+    except UnicodeError as exc:
+        raise GitHubError('ghの応答をUTF-8として読めません。', 'gh_invalid_response') from exc
     if result.returncode:
         # Never return stderr: it may contain credential material.
-        raise GitHubError('GitHub読取失敗。gh認証、repo/read:project権限、API制限を確認してください。')
-    return json.loads(result.stdout)
+        log.warning('gh failure: code=gh_exit_nonzero exit_code=%s', result.returncode)
+        raise GitHubError(f'ghは起動しましたが終了コード{result.returncode}で失敗しました。GitHubの権限・認証・接続・API制限を確認してください。', 'gh_exit_nonzero')
+    try:
+        return json.loads(result.stdout)
+    except (ValueError, TypeError) as exc:
+        raise GitHubError('ghの応答がJSONではありません。', 'gh_invalid_response') from exc
 
 
 def graphql(query, **variables):
