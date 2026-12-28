@@ -167,3 +167,24 @@ privateデータのsnapshotをリポジトリへ追加しない。
 本体内の操作動画は未取得。静止画を部分更新の証拠には使わず、操作試験のDOM・要求・表のassertで区別した。
 spec.md、DB schema、保存済project、目標、過去観測の意味は変えない。
 手元commitまで。publish、push、新issue、追加レビューは行わない。
+
+## 独立確認後の追補：未取得Projectへの初回切替
+
+3a153c0では、切替先のpacketがまだcacheにない場合に`packet`がundefinedとなり、
+`r&&`分岐が全chartをunmountしていた。同一Project内の選択変更だけでは拾えなかった。
+追加した限定回帰も、修正前のproduction ESMで両方失敗した。chart数は5から0になった。
+
+初回切替でも最後に表示したpacketを保持する。
+「読取先: Project B / 表示中: Project A（前の値）」を明示する。
+その間の範囲・単位・選択欄は表示元のProject Aにそろえ、操作を無効にする。
+Project選択は有効なままなので、応答を待たず元へ戻れる。
+返答後だけProject Bの値へ置き換え、返答前に戻った場合は遅れたBを採用しない。
+状態行は常に同じ高さを使い、文言変更でscrollを動かさない。
+
+限定回帰は2経路：Bの返答後にAへ戻る場合、Bの返答前にAへ戻る場合。
+両方とも、未変換production ESMと既存Chromeで、5chartの同一DOM、開いた表、
+scroll差0px、document要求1回、表示元と単位、遅延返答の排除を検査する。
+backend・実テスト入口・本体配色/字体・選択保存は変更しない。
+全suiteは再実行しない。公開・push・updateは独立再確認まで保留する。
+修正後の限定2件はともに成功。両経路で5chartのDOM保持・表のopen・scroll差0pxを確認。
+production buildと型確認も成功。元Projectの再返答完了まで待って試験を閉じた。

@@ -140,6 +140,49 @@ test('receipt project entry is separate from synthetic demo and does not save co
  expect(writes).toEqual([])
 })
 
+for(const returnEarly of [false,true])test(`first uncached project keeps nodes, tables and scroll; return early=${returnEarly}`,async({page})=>{
+ const demo=await (await page.request.get('/api/project-report?id=demo')).json()
+ const a={id:'A',name:'Project A',iterationField:'ITERATION:Sprint',numeric:'NUMBER:ストーリーポイント',enum:'SINGLE_SELECT:チェックポイント',statusField:'SINGLE_SELECT:Status',epic:'バリデーション'}
+ const projects=[a,{...a,id:'B',name:'Project B',numeric:''}]
+ let releaseB:()=>void=()=>{},bFinished=false,aFinished=0,documents=0
+ page.on('request',r=>{if(r.isNavigationRequest())documents++})
+ await page.route('**/api/projects',r=>r.fulfill({json:{projects}}))
+ await page.route('**/api/project-report?**',async route=>{
+  const q=new URL(route.request().url()).searchParams,id=q.get('id'),config=projects.find(p=>p.id===id)!
+  const response=await page.request.get('/api/project-report?'+new URLSearchParams({id:'demo',selection:JSON.stringify({...config,...JSON.parse(q.get('selection')||'{}')})}))
+  const packet=await response.json()
+  if(id==='B')await new Promise<void>(resolve=>{releaseB=resolve})
+  await route.fulfill({json:packet});if(id==='B')bFinished=true;else aFinished++
+ })
+ await production(page);await page.goto('/e2e/artifact.html')
+ await expect(page.locator('.recharts-wrapper')).toHaveCount(5)
+ await expect(page.getByRole('row',{name:'12月 後半 20 10',exact:false})).toBeVisible()
+ await page.locator('[data-panel=epic] summary').click()
+ await page.evaluate(()=>{scrollTo(0,650);(window as any).charts=[...document.querySelectorAll('.recharts-wrapper')];(window as any).position=scrollY})
+ const state=()=>page.evaluate(()=>({nodes:(window as any).charts.map((node:any,n:number)=>node.isConnected&&node===document.querySelectorAll('.recharts-wrapper')[n]),open:(document.querySelector('[data-panel=epic] details') as HTMLDetailsElement).open,scroll:scrollY-(window as any).position}))
+ const project=page.getByRole('combobox',{name:'プロジェクト',exact:true})
+ await project.selectOption('B')
+ await expect(page.locator('.recharts-wrapper')).toHaveCount(5)
+ await expect(page.getByText('読取先: Project B / 表示中: Project A（前の値）',{exact:true})).toBeVisible()
+ await expect(page.getByRole('combobox',{name:'デモの集計'})).toBeDisabled()
+ for(const name of ['burn','epic','release','velocity','flow'])await expect(page.locator(`[data-panel=${name}]`)).toHaveAttribute('aria-busy','true')
+ expect(await state()).toEqual({nodes:[true,true,true,true,true],open:true,scroll:0})
+ if(returnEarly)await project.selectOption('A')
+ releaseB()
+ await expect.poll(()=>bFinished).toBe(true)
+ if(!returnEarly){
+  await expect(page.getByText('表示中: Project B',{exact:true})).toBeVisible()
+  await expect(page.getByRole('row',{name:'12月 後半 6 3',exact:false})).toBeVisible()
+  expect(await state()).toEqual({nodes:[true,true,true,true,true],open:true,scroll:0})
+  await project.selectOption('A')
+ }
+ await expect.poll(()=>aFinished).toBe(2)
+ await expect(page.getByText('表示中: Project A',{exact:true})).toBeVisible()
+ await expect(page.getByRole('row',{name:'12月 後半 20 10',exact:false})).toBeVisible()
+ expect(await state()).toEqual({nodes:[true,true,true,true,true],open:true,scroll:0})
+ expect(documents).toBe(1)
+})
+
 test('opt-in live receipt read with production ESM and installed host light/dark CSS',async({page})=>{
  test.skip(process.env.GPI_LIVE_READ!=='1'||!process.env.GPI_HOST_ASSETS,'Needs explicit read-only GitHub opt-in and installed host CSS')
  test.setTimeout(90000)
