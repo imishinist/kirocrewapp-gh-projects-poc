@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {getSynced} from './sync'
+import {FLOW_RANGES,flowWindow} from './report'
 import {ResponsiveContainer,LineChart,Line,BarChart,Bar,AreaChart,Area,XAxis,YAxis,Tooltip,Legend,CartesianGrid,ReferenceLine} from 'recharts'
 type Api={get(path:string):Promise<any>;post(path:string,body:unknown):Promise<any>}
 const colors=['var(--accent,#047558)','var(--aim,#7c3aed)','var(--warn,#a16207)','var(--info,#0891b2)','#db2777','#65a30d']
@@ -23,7 +24,7 @@ function ScopeBurn({rows,scope}:{rows:any[];scope:'epic'|'リリース'}){
 }
 export default function Projects({api,base,preview=false}:{api:Api;base:string;preview?:boolean}){
  const [projects,setProjects]=useState<any[]>([]),[template,setTemplate]=useState<any>(null),[ready,setReady]=useState(false),[id,setId]=useState('demo'),[mode,setMode]=useState('dashboard'),[draft,setDraft]=useState<any>(blank),[urls,setUrls]=useState(''),[repoText,setRepoText]=useState(''),[catalog,setCatalog]=useState<any>(null),[packetState,setPacket]=useState<any>(null),[selectionState,setSelection]=useState<any>({}),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[syncNote,setSyncNote]=useState('')
- const [refresh,setRefresh]=useState(0),[loadingPanels,setLoadingPanels]=useState<string[]>([]),[saveErrors,setSaveErrors]=useState<Record<string,string>>({})
+ const [flowRange,setFlowRange]=useState('all'),[refresh,setRefresh]=useState(0),[loadingPanels,setLoadingPanels]=useState<string[]>([]),[saveErrors,setSaveErrors]=useState<Record<string,string>>({})
  const request=useRef(0),catalogRequest=useRef(0),saving=useRef(false),revisions=useRef<Record<string,number>>({})
  const latestProjects=useRef<Record<string,any>>({}),pendingSaves=useRef<Record<string,Promise<any>>>({}),packets=useRef<Record<string,any>>({}),choicesByProject=useRef<Record<string,any>>({})
  const packet=packetState?.projectId===id?packetState:packets.current[id]||packetState
@@ -64,7 +65,8 @@ export default function Projects({api,base,preview=false}:{api:Api;base:string;p
  const config=data?.fields.find((f:any)=>f.id===(active?active.iterationField:'ITERATION:Sprint'))?.configuration
  const iterations=[...(config?.iterations||[]),...(config?.completedIterations||[])]
  const flowKeys=[...new Set<string>((packet?.flow||[]).flatMap((o:any)=>Object.keys(o.values)))]
- const flow=(packet?.flow||[]).map((o:any)=>Object.fromEntries([['時刻',o.at],...flowKeys.map(k=>[k,o.values[k]||0])]))
+ const flowAll=(packet?.flow||[]).map((o:any)=>Object.fromEntries([['時刻',o.at],...flowKeys.map(k=>[k,o.values[k]||0])]))
+ const flow=flowWindow<any>(flowAll,flowRange)
  const panel=(name:string)=>({'data-panel':name,'aria-busy':loadingPanels.includes(name)})
  const loading=(name:string)=><>{loadingPanels.includes(name)&&<span className="panel-status" role="status">更新中… 前の値を表示</span>}<p className="comparison" aria-live="polite">{packet?.sameResults?.includes(name)?'対象の数値が同じため、形は同じです。':'\u00a0'}</p></>
  const unit=packet?.scopes?.unit||data?.fields.find((f:any)=>f.id===(packet?.choices?.numeric||active?.numeric))?.name||'issue件数'
@@ -80,6 +82,6 @@ export default function Projects({api,base,preview=false}:{api:Api;base:string;p
  <div className="grid"><section {...panel('epic')}><h2>epicバーンダウン</h2>{loading('epic')}<label>epic<select disabled={holding} aria-label="epic" value={selection.epic??active?.epic??packet.epic} onChange={e=>choose('epic',e.target.value)}>{packet.epics.map((e:string)=><option key={e}>{e}</option>)}</select><small>このパネルだけに適用</small></label>{scope('epic',`${packet.epic} / 全Iteration`)}{packet.scopes?.epic===0&&<p>このepicのissueは0件です。</p>}{!packet.epicBurn.length&&<p>設定でepicとiterationを選んでください。</p>}<ScopeBurn rows={packet.epicBurn} scope="epic"/></section>
  <section {...panel('release')}><h2>リリースバーンダウン</h2>{loading('release')}<label>マイルストーン<select disabled={holding} aria-label="マイルストーン" value={selection.milestone??active?.milestone??packet.milestone} onChange={e=>choose('milestone',e.target.value)}>{packet.milestones.map((m:any)=><option key={m.id} value={m.id}>{m.title}</option>)}</select><small>このパネルだけに適用</small></label>{scope('release',`${packet.scopes?.releaseRepo||'指定repo'} / 全Iteration`)}{packet.scopes?.release===0&&<p>このmilestoneのissueは0件です。</p>}{!packet.releaseBurn.length&&<p>設定でマイルストーンのrepoとiterationを選んでください。</p>}<ScopeBurn rows={packet.releaseBurn} scope="リリース"/></section></div>
  <section {...panel('velocity')}><h2>ベロシティ</h2>{loading('velocity')}{scope('project','選択repo / 全Iteration比較')}<p>{data.demo?'予定は架空の開始日スナップショットです。':'予定は開始日の最初の観測値です。観測なしは不明です。'}</p><Plot kind="bar" rows={r.velocity.map((p:any)=>({...p,'予定':p.planned,'完了':p.value}))} keys={['予定','完了']}/><table><thead><tr><th>Iteration</th><th>予定</th><th>完了</th><th>予定の観測時刻</th></tr></thead><tbody>{r.velocity.map((p:any)=><tr key={p.title+p.end}><th>{p.title}</th><td>{p.planned??'不明'}</td><td>{p.value??'不明'}</td><td>{p.plannedAt?new Date(p.plannedAt*1000).toLocaleString('ja-JP'):'なし'}</td></tr>)}</tbody></table></section>
- <section {...panel('flow')}><h2>累積フロー図</h2>{loading('flow')}{scope('project','選択repo / 全Iteration・全epic')}<p>{data.demo?'架空のStatus履歴を積み上げます。実測履歴ではありません。':'Statusの実測値を積み上げます。同期前・同期の間の変更は不明です。'}</p>{!flow.length&&<p>Statusの観測データがありません。</p>}<Plot kind="area" rows={flow} keys={flowKeys} x="時刻"/></section></div>}
+ <section {...panel('flow')}><h2>累積フロー図</h2>{loading('flow')}{scope('project','選択repo / 全Iteration・全epic')}<p>{data.demo?'架空のStatus履歴を積み上げます。実測履歴ではありません。':'Statusの実測値を積み上げます。同期前・同期の間の変更は不明です。'}</p><div className="segmented" role="group" aria-label="累積フロー図の期間">{FLOW_RANGES.map(o=><button type="button" key={o.key} aria-pressed={flowRange===o.key} onClick={()=>setFlowRange(o.key)}>{o.label}</button>)}</div>{!flowAll.length&&<p>Statusの観測データがありません。</p>}{flowAll.length>0&&!flow.length&&<p>この期間の観測はありません。</p>}{flowRange!=='all'&&<p className="scope">最新の観測から{flowRange}日前までを表示（観測 {flow.length}/{flowAll.length}点）。</p>}<Plot kind="area" rows={flow} keys={flowKeys} x="時刻"/></section></div>}
  </main>
 }
