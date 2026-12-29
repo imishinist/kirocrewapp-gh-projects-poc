@@ -52,17 +52,17 @@ def gh_executable():
     raise GitHubError('実Appから利用できるghが見つかりません。本体SDKの実行先検査とPATHを確認してください。', 'gh_not_found')
 
 
-def gh(args):
+def gh(args, timeout=90):
     try:
         executable = gh_executable()
     except (OSError, RuntimeError) as exc:
         log.warning('gh resolver: code=gh_resolver_failed type=%s', type(exc).__name__)
         raise GitHubError('ghの実行先の検査に失敗しました。実Appの起動環境を確認してください。', 'gh_resolver_failed') from exc
     try:
-        result = subprocess.run([executable, *args], capture_output=True, text=True, encoding='utf-8', timeout=90)
+        result = subprocess.run([executable, *args], capture_output=True, text=True, encoding='utf-8', timeout=timeout)
     except subprocess.TimeoutExpired as exc:
-        log.warning('gh failure: code=gh_timeout timeout_seconds=90')
-        raise GitHubError('ghの読取が90秒でtimeoutになりました。GitHubの応答と接続を確認してください。', 'gh_timeout') from exc
+        log.warning('gh failure: code=gh_timeout timeout_seconds=%s', timeout)
+        raise GitHubError(f'ghの読取が{timeout}秒でtimeoutになりました。GitHubの応答と接続を確認してください。', 'gh_timeout') from exc
     except OSError as exc:
         # Never log argv, the exception message, environment or captured output.
         log.warning('gh failure: code=gh_spawn_failed type=%s errno=%s', type(exc).__name__, exc.errno)
@@ -137,8 +137,18 @@ EVENTS = '''query($id:ID!,$cursor:String) {node(id:$id){... on Issue{
  pageInfo{hasNextPage endCursor}} } } }'''
 MILESTONE = '''query($id:ID!,$cursor:String){node(id:$id){... on Milestone{
  issues(first:100,after:$cursor){nodes{id title number url state createdAt closedAt
- repository{nameWithOwner} milestone{id title dueOn url state}}
+ repository{nameWithOwner} milestone{id title dueOn url state}
+ timelineItems(first:100,itemTypes:[CLOSED_EVENT,REOPENED_EVENT]){
+ nodes{__typename ... on ClosedEvent{createdAt} ... on ReopenedEvent{createdAt}}
+ pageInfo{hasNextPage endCursor}}}
  pageInfo{hasNextPage endCursor}} } } }'''
+
+
+def milestone_issue_events(issue):
+    """Events come with the milestone page; extra requests only for issues with >100 events."""
+    first = issue.pop('timelineItems', None)
+    events = pages(lambda cursor: first if cursor is None and first else graphql(EVENTS, id=issue['id'], cursor=cursor)['node']['timelineItems'])
+    return [dict(at=e['createdAt'], closed=e['__typename'] == 'ClosedEvent') for e in events]
 
 
 def resolve(owner, number, kind='user'):
@@ -186,7 +196,7 @@ def fetch_project(project_id):
                 continue
             issue['repo'] = issue.pop('repository')['nameWithOwner']
             issue['fields'] = {}
-            issue['events'] = [dict(at=e['createdAt'], closed=e['__typename'] == 'ClosedEvent') for e in pages(lambda cursor: graphql(EVENTS, id=issue['id'], cursor=cursor)['node']['timelineItems'])]
+            issue['events'] = milestone_issue_events(issue)
             milestone_issues[issue['id']] = issue
     return dict(id=project_id, title=first['title'], url=first['url'], fields=fields, issues=list(issues.values()), milestoneIssues=list(milestone_issues.values()), omitted=omitted, demo=False)
 
@@ -210,6 +220,6 @@ def fetch_repository_milestones(repo):
         for issue in pages(lambda cursor: graphql(MILESTONE, id=milestone['id'], cursor=cursor)['node']['issues']):
             issue['repo'] = issue.pop('repository')['nameWithOwner']
             issue['fields'] = {}
-            issue['events'] = [dict(at=e['createdAt'], closed=e['__typename']=='ClosedEvent') for e in pages(lambda cursor: graphql(EVENTS, id=issue['id'], cursor=cursor)['node']['timelineItems'])]
+            issue['events'] = milestone_issue_events(issue)
             issues[issue['id']] = issue
     return dict(milestones=milestones, issues=list(issues.values()))

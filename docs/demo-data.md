@@ -1,3 +1,6 @@
+> 更新: デモは画面の選択肢から削除した。ここに書くfixtureは `backend/server.py --fixture`（e2e・Pythonテスト専用、UIには出ない）でのみ読む。
+> 以下の「デモを選ぶ」操作は通常のアプリでは行えない。
+
 # デモの見方
 
 1. ダッシュボード右上の「プロジェクト」で「デモ」を選ぶ。
@@ -35,13 +38,12 @@
 - ベロシティ: 各開始日の架空スナップショットを予定として使う。
   10月後半〜12月後半の予定は件数6、Number20。
   完了は件数7/7/7/6/3、Number23/23/23/18/10。
-  次回の予定は不明。途中追加や持越しがあるため予定と完了は違う。
-- CFD: 9時点でTodo / In Progress / Doneと総量が変わる。
-  予定とCFDはProject全体。Iteration選択では絞らない。
+  途中追加や持越しがあるため予定と完了は違う。
+- 描画は現在日（2026-12-25）のIterationまで。次回（12/28開始）は描画しない。
 
 ## データの境界と確認
 
-`fixtures/demo-project.json` は5グラフ用の固定fixture。
+`fixtures/demo-project.json` はグラフ用の固定fixture。
 APIはデモ選択時だけ読み、既存の集計関数へ渡す。
 GitHubの読取・書込、DBのcache/snapshot追加、設定保存は行わない。
 現在の割当・Numberからのバーン再構成という集計仕様は変えない。
@@ -49,7 +51,7 @@ GitHubの読取・書込、DBのcache/snapshot追加、設定保存は行わな�
 ユーザーの `spec.md`、既存DB、実ユーザー設定は変更しない。
 
 確認: Python限定25件、Playwright限定4件、TypeScript/production build成功。
-固定値・DB分離、実デモAPIで5グラフの描画、
+固定値・DB分離、実デモAPIでグラフの描画、
 件数/Number、土日、選択切替、空Iteration、390px、production ESM。
 ブラウザは既存Chromeを使った隔離Playwright。SDKはテスト用fixture。
 実hostの正式更新・mount確認、publish、pushは今回の対象外。
@@ -57,4 +59,4 @@ GitHubの読取・書込、DBのcache/snapshot追加、設定保存は行わな�
 表示証拠（隔離Playwrightで取得・目視確認）:
 
 - [バーン・epic・リリース・ベロシティ](../evidence/demo-project-number.png)
-- [ベロシティの表・CFD](../evidence/demo-project-flow.png)
+- [リリースレポート（fixture）](../evidence/projects-release-report-fixture.png)

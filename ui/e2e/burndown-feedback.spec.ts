@@ -18,7 +18,7 @@ for(const numeric of ['points','']){
  test(`epic ${numeric||'count'} bars match aggregate and cumulative bases`,async({page})=>{
   const data=packet(numeric),errors:string[]=[]
   page.on('pageerror',e=>errors.push(e.message))
-  await page.route('**/api/projects',route=>route.fulfill({json:{projects:[]}}))
+  await page.route('**/api/projects',route=>route.fulfill({json:{projects:[],fixture:true}}))
   await page.route('**/api/project-report?**',route=>route.fulfill({json:data}))
   await page.goto('/')
   const epic=page.locator('section').filter({has:page.getByRole('heading',{name:'epicバーンダウン',exact:true})})
@@ -72,7 +72,7 @@ for(const numeric of ['points','']){
 test('weekend start, end and only-weekend ranges stay on the daily axis',async({page})=>{
  for(const [start,duration] of [['2026-12-11',5],['2026-12-12',4],['2026-12-10',4],['2026-12-12',2]] as const){
   const data=packet('points',start,duration)
-  await page.route('**/api/projects',route=>route.fulfill({json:{projects:[]}}))
+  await page.route('**/api/projects',route=>route.fulfill({json:{projects:[],fixture:true}}))
   await page.route('**/api/project-report?**',route=>route.fulfill({json:data}))
   await page.goto('/')
   await page.getByText('日別の値',{exact:true}).click()
@@ -94,7 +94,7 @@ test('weekend start, end and only-weekend ranges stay on the daily axis',async({
 test('epic ranges stay aligned with many iterations and at phone width',async({page})=>{
  const data=packet('points')
  data.epicBurn=Array.from({length:30},(_,n)=>({...data.epicBurn[n%3],title:`I${n}`}))
- await page.route('**/api/projects',route=>route.fulfill({json:{projects:[]}}))
+ await page.route('**/api/projects',route=>route.fulfill({json:{projects:[],fixture:true}}))
  await page.route('**/api/project-report?**',route=>route.fulfill({json:data}))
  await page.goto('/')
  const epic=page.locator('section').filter({has:page.getByRole('heading',{name:'epicバーンダウン',exact:true})})

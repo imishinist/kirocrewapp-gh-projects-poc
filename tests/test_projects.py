@@ -27,10 +27,9 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(len(result['fields']), len(self.merged['fields']))
         self.assertEqual(result['issues'], self.merged['issues'])
 
-    def test_unknown_plans_and_flow_not_invented(self):
+    def test_unknown_plans_not_invented(self):
         result = charts(self.merged, self.selection, [], '2026-12-25')
         self.assertTrue(result['currentIteration'])
-        self.assertEqual(result['flow'], [])
         self.assertTrue(all(v['planned'] is None for v in result['report']['velocity']))
         self.assertTrue(result['epicBurn'])
         self.assertTrue(all(r['source'] == 'reconstructed' for r in result['epicBurn']))
@@ -41,8 +40,6 @@ class ProjectTests(unittest.TestCase):
         stamp = datetime.fromisoformat(it['startDate']).replace(tzinfo=timezone.utc).timestamp()
         obs = [dict(at=stamp, issues=self.merged['issues'], fields=[self.selection['iterationField'], self.selection['statusField']])]
         result = charts(self.merged, self.selection, obs, '2026-12-25')
-        self.assertEqual(len(result['flow']), 1)
-        self.assertEqual(sum(result['flow'][0]['values'].values()), len(self.merged['issues']))
         row = next(v for v in result['report']['velocity'] if v['title'] == it['title'])
         self.assertEqual(row['plannedAt'], stamp)
         self.assertIsNotNone(row['planned'])
@@ -55,18 +52,21 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual({m['id'] for m in result['milestones']}, {i['milestone']['id'] for i in self.merged['issues'] if i.get('milestone') and i['repo']==issue['repo']})
         self.assertEqual(self.merged, merge_projects([self.data]))
 
-    def test_flow_excludes_unobserved_number_not_issue_unset_values(self):
-        numeric='NUMBER:ストーリーポイント'
-        status=self.selection['statusField']
-        issue=dict(id='one',repo='demo/api',state='OPEN',fields={status:'Todo'})
-        observations=[dict(at=1,fields=[status],issues=[issue]),dict(at=2,fields=[status,numeric],issues=[issue])]
-        result=charts(self.merged,dict(self.selection,numeric=numeric),observations,'2026-12-25')
-        self.assertEqual(len(result['flow']),1)
-        self.assertEqual(result['flow'][0]['values'],{'Todo':0})
-        self.assertEqual(result['flowExcludedNumeric'],1)
-        self.assertIn('Number未観測',result['evidence'])
-        count_result=charts(self.merged,self.selection,observations,'2026-12-25')
-        self.assertEqual([p['values'] for p in count_result['flow']],[{'Todo':1},{'Todo':1}])
+    def test_charts_stop_at_current_iteration(self):
+        # iterations start 11-30, 12-14 (last day 12-27) and 12-28.
+        def titles(now):
+            r = charts(self.merged, dict(self.selection, enum='SINGLE_SELECT:チェックポイント'), [], now)
+            return [v['title'] for v in r['report']['velocity']], [v['title'] for v in r['epicBurn']], r['report']['velocity']
+        it = self.merged['fields'][0]['configuration']['iterations']
+        names = [i['title'] for i in sorted(it, key=lambda i: i['startDate'])]
+        for now, count in (('2026-12-13', 1), ('2026-12-14', 2), ('2026-12-27', 2), ('2026-12-28', 3), ('2027-03-01', 3), ('2020-01-01', 0)):
+            with self.subTest(now=now):
+                velocity, burn, _ = titles(now)
+                self.assertEqual(velocity, names[:count])
+                self.assertEqual(burn, names[:count])
+        # the day the current iteration starts, before 17:00 JST its plan is still pending
+        _, _, rows = titles('2026-12-28T10:00:00+09:00')
+        self.assertEqual(rows[-1]['plannedStatus'], 'pending')
 
     def test_additive_migration_and_restart(self):
         with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
@@ -224,3 +224,33 @@ class ReleaseBurndownTests(BurndownFeedbackTests):
         stamp = datetime(2026,12,7,tzinfo=timezone.utc).timestamp()
         result = charts(self.data, self.selection, [dict(at=stamp,fields=['epic','points'],issues=observed)], '2026-12-28')
         self.assertEqual(result['releaseBurn'], self.rows())
+
+
+class EpicOrderTests(unittest.TestCase):
+    def setUp(self):
+        self.merged = merge_projects([json.loads((ROOT/'fixtures/demo.json').read_text())])
+        self.selection = dict(iterationField='ITERATION:Sprint', enum='SINGLE_SELECT:チェックポイント', statusField='SINGLE_SELECT:Status')
+        self.base = charts(self.merged, self.selection, [], '2026-12-25')
+
+    def test_missing_key_keeps_existing_behaviour(self):
+        project = validate(dict(name='n', sources=[dict(owner='o', kind='user', number=1)]))
+        self.assertEqual(project['epicOrder'], [])
+        self.assertEqual(self.base['epics'], sorted(self.base['epics']))
+        self.assertEqual(self.base['epicOrderUnknown'], [])
+
+    def test_order_comes_first_new_epics_last_unknown_ignored(self):
+        names = self.base['epics']
+        order = ['消えたepic', names[2], names[0]]
+        result = charts(self.merged, dict(self.selection, epicOrder=order), [], '2026-12-25')
+        self.assertEqual(result['epics'], [names[2], names[0]] + [n for n in names if n not in (names[2], names[0])])
+        self.assertEqual(result['epicOrderUnknown'], ['消えたepic'])
+        self.assertEqual(result['epic'], names[2])  # default epic is the first in the configured order
+        chosen = charts(self.merged, dict(self.selection, epicOrder=order, epic=names[1]), [], '2026-12-25')
+        self.assertEqual(chosen['epic'], names[1])
+
+    def test_validate_dedupes_and_rejects_bad_values(self):
+        base = dict(name='n', sources=[dict(owner='o', kind='user', number=1)])
+        self.assertEqual(validate(dict(base, epicOrder=['b', 'a', 'b']))['epicOrder'], ['b', 'a'])
+        for bad in ('a', [1], [''], ['y' * 301], [str(n) for n in range(501)]):
+            with self.assertRaises(ValueError):
+                validate(dict(base, epicOrder=bad))

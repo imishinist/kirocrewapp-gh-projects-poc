@@ -1,0 +1,17 @@
+{
+  "owners": [
+    {"owner": "demo-user", "kind": "user", "name": "デモ ユーザー"},
+    {"owner": "demo-org", "kind": "organization", "name": "Demo Org"}
+  ],
+  "projects": [
+    {"owner": "demo-org", "kind": "organization", "number": 1, "title": "開発チーム（架空）", "closed": false},
+    {"owner": "demo-org", "kind": "organization", "number": 2, "title": "運用改善（架空）", "closed": false},
+    {"owner": "demo-org", "kind": "organization", "number": 3, "title": "旧ロードマップ（架空）", "closed": true},
+    {"owner": "demo-user", "kind": "user", "number": 1, "title": "個人メモ（架空）", "closed": false}
+  ],
+  "repos": [
+    {"repo": "demo/api", "description": "架空のAPI", "private": false, "archived": false},
+    {"repo": "demo/web", "description": "架空のWeb", "private": true, "archived": false},
+    {"repo": "demo/mobile", "description": "", "private": false, "archived": true}
+  ]
+}

@@ -1,6 +1,18 @@
-# GitHub Projects Insights
+# Projects Insight
 
 仕事向けの日本語Kiro Crew App。複数repoをissue node IDで束ねます。
+このアプリはAI（LLM）を呼び出しません。予測を含む全ての値は、GitHubのデータから決定論的に計算します（同じデータ・同じ選択なら同じ結果）。
+
+表示名は「Projects Insight」です。内部ID（`gh-projects-insights`）、ルート、APIパス、データフォルダは、
+導入済みの設定・データ・ルートを壊さないよう変更していません。
+
+## 主な機能（追加分）
+
+- epic / epic group / リリースのレポート（Jiraのエピック・バージョンレポート相当）: 全体と完了の推移を描き、完了の線を直近のペースで右上へ延ばして全体の線と交わる点を完了予測日にします。ペースは直近14/28/56日の完了量（営業日換算）で、28日を採用し、3本の傾きの最小〜最大を帯で示します。サンプル不足・ペース0のときは線を出さず理由を表示します。単純外挿で、全体は現在のissueの作成日から再構成します（過去の割当変更は不明）。リリースのレポートは、選択中のマイルストーン（指定repo）を対象にします。
+- epic group: Project設定で複数のepic（epicフィールドの選択肢名）をまとめて保存。別カードで、含まれるepicのissueを重複なく合算したバーンダウンとレポートを表示します。キーが無い既存設定はそのまま動きます。
+- epic・epic group・リリースのバーンダウンとベロシティは、current iteration（開始日が今日以前の最後のIteration）までを描画し、それより未来のIterationは描画しません。今日がどのIterationにも入らない間は、開始済みの最新Iterationまでを描画し、全て未来なら描画しません。
+- ベロシティの予定: 各Iteration開始日17:00（Asia/Tokyo）までの最後の観測値。確定後は保存して再計算しません。観測が無い場合は「復元不可」、17:00前は「確定前」と表示します。
+- 読込中は前回のキャッシュを表示したまま、裏で取得して差し替えます。
 
 ## 論理projectとダッシュボード
 
@@ -10,8 +22,8 @@ GitHub Projectsは複数指定できます。関連repoのURLも複数保存で�
 スプリント期間は日数で指定でき、空欄ではGitHubのiteration期間を使います。
 マイルストーンは指定repoの全milestoneを読み取ります（空のものを含む）。
 
-右上でprojectを切り替え、Rechartsの5グラフを表示します。
-iterationバーン・epicバーン・リリースバーン・予定/完了ベロシティ・累積フローです。
+右上でprojectを切り替え、Rechartsで、
+iterationバーン・epicバーン・リリースバーン・予定/完了ベロシティと、epic・epic group・リリースのレポートを表示します。累積フロー図はStatus変更の時刻を取得できないため提供しません。
 epicとmilestoneの選択、project設定はSQLiteに保存します。
 既存の目標・cache・snapshotは保持し、以前の6指標も「以前の指標」から開けます。
 
@@ -20,9 +32,8 @@ iterationは名前・開始日・期間が同じ場合だけまとめます。
 同じissueはnode IDで一度だけ数え、field値の競合は設定順の最初を使い警告します。
 Sourcesを変更した場合は別の観測系列になります。以前の観測は削除しません。
 
-**過去の予定とStatusを作りません。** 予定の棒は開始日の最初の観測を参考値とし、
+**過去の予定を作りません。** 予定の棒は開始日の最初の観測を参考値とし、
 計画確定値ではありません。観測がない場合は不明です。
-Statusは同期時の観測だけを表示します。観測前・観測間の変更は不明です。
 epic/iterationバーンは現在の割当・数値を使う再構成です。
 リリースは指定repoのmilestone全issueを対象にし、Number未取得があれば不明です。
 自動日次収集は行いません。5分cacheが切れた後の読込で観測を追加します。
@@ -71,8 +82,8 @@ kirocrew app enable gh-projects-insights
 ```
 
 導入時に自動で`npm ci && npm run build`します。権限カードを確認し、
-Projects分析を開きます。最初はデモです。実データはGitHubを選び、
-所有者・User/Organization・Project番号を入力して表示します。
+Projects Insightを開き、「設定」からGitHub ProjectsのURLを入力してprojectを作成します。
+既定で選べるデモ・テスト用のprojectはありません。
 backendを動かすホストで `gh auth login` を実行してください。
 private repoにはrepo、Projects読取にはread:project（またはproject）が必要です。
 通常の動作は読取のみ。tokenをブラウザに渡しません。
@@ -82,23 +93,20 @@ backendは127.0.0.1にのみbindします。
 dataはアプリ専用フォルダのSQLite。個人repo情報を含むので共有しないでください。
 目標を消すには同じ月・項目の値を0で保存します。
 
-## 公開可能なfixtureデモ（外部公開不要）
+## テスト用fixtureサーバー（開発者向け・UIには出ません）
 
-別々の端末で実行します。いずれもloopbackのみです。
+e2eとPythonテストだけが使います。画面の選択肢や既定値には出ません。
+`backend/server.py --fixture` はGitHubを読まず `fixtures/` の架空データだけを返し、全POSTを拒否します。
+loopbackのみで、Playwrightが自動で起動します（`ui/playwright.config.ts`）。
+通常のserverでは `id=demo` は404です。
 
-```sh
-python3 backend/server.py --demo
-```
+## epicの並び順とepic group
 
-```sh
-cd ui
-npx vite --config vite.preview.config.ts --host 127.0.0.1
-```
-
-デモURL: http://127.0.0.1:5173 。架空の18issue、2repo、同じissue番号、
-0ポイント、未設定、reopenを含みます。基準日は2026-12-25固定。
-デモserverは常にfixtureのみを返し、全POSTを拒否します。
-Crew上のデモは月次目標の保存を試せますが、GitHubには書きません。
+設定の「epicの並び順」で、上へ/下へボタン（キーボードで操作可）により順序を決めます。
+ダッシュボードのepic選択とepic groupの候補はこの順で並び、並びにない新しいepicは末尾です。
+現在の選択肢にないepicは並びでは無視され、設定画面に印と削除ボタンが出ます。
+保存形式は `epicOrder: [名前]`（無いデータは従来どおり名前順）。
+epicフィールドを変えても並びは消しません（名前が合うものだけが効きます）。
 
 ## 履歴と予測の読み方
 
@@ -128,7 +136,7 @@ Crew上のデモは月次目標の保存を試せますが、GitHubには書き�
 ## APIとcache
 
 GET `/apps/gh-projects-insights/api/report`:
-`demo=true` または `demo=false&owner=...&kind=user&number=13`。
+`demo=false&owner=...&kind=user&number=...`（旧「以前の指標」用。`demo=true` はfixtureサーバーのみ）。
 `selection` はJSON（iterationField / iteration / numeric / enum / timezone / repos）。
 POST `/apps/gh-projects-insights/api/goals`: project、field、checkpoint、month、amount。
 
@@ -145,7 +153,8 @@ GitHubのrate-limit/接続失敗は自動連打せず、前回の完全なcache�
 
 `scripts/seed_test.py --confirm-test-only` のみテストデータを書きます。
 この作業で作成したProject #13と専用repo以外へは書きません。
-履歴日付を偽装しません。公開デモfixtureと実GitHubは別物です。
+履歴日付を偽装しません。テスト用fixtureと実GitHubは別物です。
+`fixtures/test-resources.json` は `seed_test.py` の控えで、アプリは読みません。
 
 ## SDK確認元
 

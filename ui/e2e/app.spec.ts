@@ -1,9 +1,9 @@
 import {test,expect} from '@playwright/test'
-test.beforeEach(async({page})=>{await page.addInitScript(()=>{history.replaceState(null,'','/?legacy=1')})})
+test.beforeEach(async({page})=>{await page.addInitScript(()=>{history.replaceState(null,'','/?legacy=1&fixture=1')})})
 test('demo reports and roadmap are usable',async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
  await page.goto('/')
- await expect(page.getByText('デモ • 架空の履歴 / 2026-12-25基準',{exact:false})).toBeVisible()
+ await expect(page.getByText('fixture • 架空の履歴 / 2026-12-25基準',{exact:false})).toBeVisible()
  await page.getByRole('combobox',{name:'Iterationフィールド',exact:true}).selectOption('sprint')
  await page.getByRole('combobox',{name:'Iteration',exact:true}).selectOption('dec2')
  await page.getByRole('combobox',{name:'チェックポイント',exact:true}).selectOption('checkpoint')

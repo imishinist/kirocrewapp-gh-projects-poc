@@ -1,3 +1,6 @@
+> 更新: 「実テストProject13を入力」ボタン、`project_template`、`fixtures/test-resources.json` の既定値読込、公開`--demo`は廃止した。
+> projectは「設定」から通常どおりURLを入力して作る。fixtureサーバーは `--fixture`（テスト専用）。以下は当時の記録。
+
 # UI・実テスト・選択更新の修正
 
 2026-12-28。各節はその時点の記録。最新の設定連携は末尾の追記を参照。
@@ -53,7 +56,7 @@ themeの色・字体変更はCSS変数を通して引き継ぐ。
 
 ## 実テストの開き方
 
-1. 更新したCrew版の「Projects分析」を開く。
+1. 更新したCrew版の「Projects Insight」を開く。
 2. 「設定」から「実テストProject13を入力」を押す。
 3. URL・repoを確認し、「フィールドを読取」でフィールド・単位を選ぶ。
 4. 「設定を保存」を押す。既存の別Projectは上書きしない。

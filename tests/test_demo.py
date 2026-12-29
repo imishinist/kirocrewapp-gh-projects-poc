@@ -38,18 +38,16 @@ class DemoFixtureTests(unittest.TestCase):
 
     def test_fixed_count_and_number_totals(self):
         before = copy.deepcopy(self.fixture)
-        for numeric, planned, completed, bases, last_flow in (
-            ('', 6, [7,7,7,6,3,0], [-3,-6,-9,-12,-13,None], {'Done':35,'In Progress':2,'Todo':3}),
-            ('NUMBER:ストーリーポイント',20,[23,23,23,18,10,0],[-7,-14,-21,-28,-31,None],{'Done':134,'In Progress':5,'Todo':16}),
+        for numeric, planned, completed, bases in (
+            ('', 6, [7,7,7,6,3], [-3,-6,-9,-12,-13]),
+            ('NUMBER:ストーリーポイント',20,[23,23,23,18,10],[-7,-14,-21,-28,-31]),
         ):
             with self.subTest(numeric=numeric):
                 r = self.result(numeric)
                 self.assertEqual(r['currentIteration'], 'demo-i5')
-                self.assertEqual([v['planned'] for v in r['report']['velocity']], [planned]*5+[None])
+                self.assertEqual([v['planned'] for v in r['report']['velocity']], [planned]*5)
                 self.assertEqual([v['value'] for v in r['report']['velocity']], completed)
                 self.assertEqual([v['baseline'] for v in r['epicBurn']], bases)
-                self.assertEqual(r['flow'][-1]['values'], last_flow)
-                self.assertGreater(len({tuple(sorted(o['values'].items())) for o in r['flow']}), 5)
                 rows = {v['date']:v for v in r['report']['burn']}
                 self.assertEqual([rows[d]['ideal'] for d in ['2026-12-18','2026-12-19','2026-12-20']], [15.5 if numeric else 4]*3)
                 self.assertGreater(rows['2026-12-16']['remaining'], rows['2026-12-15']['remaining'])
@@ -58,16 +56,15 @@ class DemoFixtureTests(unittest.TestCase):
                 self.assertEqual(r['report']['missingHistory'], 0)
                 self.assertEqual(r['report']['missingNumeric'], 0)
                 for epic in r['epics']:
-                    self.assertEqual(len(self.result(numeric,epic=epic)['epicBurn']),6)
+                    self.assertEqual(len(self.result(numeric,epic=epic)['epicBurn']),5)
                 for milestone in r['milestones']:
                     release = self.result(numeric,milestone=milestone['id'])['releaseBurn']
                     self.assertTrue(any(v['completed'] is not None and v['completed']>0 for v in release))
                     self.assertTrue(any(v['added'] is not None and v['added']>0 for v in release))
                     self.assertTrue(all(v['source']=='reconstructed' for v in release))
-                    self.assertIsNone(release[-1]['remaining'])
+                    self.assertEqual(release[-1]['title'],'12月 後半')
                 empty = self.result(numeric,iteration='demo-i6')
                 self.assertEqual(empty['report']['total'],0)
-                self.assertEqual(empty['flow'],r['flow'])
         self.assertEqual(self.fixture, before)
 
 
@@ -90,15 +87,17 @@ class DemoApiTests(unittest.TestCase):
             store = Store(Path(folder)/'isolated.sqlite3')
             config = dict(id='user-project',name='kept',sources=[])
             store.save_project(config)
-            with patch.object(server,'STORE',store), patch.object(server,'authorized',return_value=True), patch.object(server,'fetch_project',side_effect=AssertionError('GitHub')), patch.object(store,'sync',side_effect=AssertionError('sync')), patch.object(store,'save_project',side_effect=AssertionError('settings')), patch.object(store,'observations',side_effect=AssertionError('observations')):
+            with patch.object(server,'FIXTURE',True), patch.object(server,'STORE',store), patch.object(server,'authorized',return_value=True), patch.object(server,'fetch_project',side_effect=AssertionError('GitHub')), patch.object(store,'sync',side_effect=AssertionError('sync')), patch.object(store,'save_project',side_effect=AssertionError('settings')), patch.object(store,'observations',side_effect=AssertionError('observations')):
                 packet = json.load(urlopen(self.url+'/api/project-report?id=demo'))
             self.assertEqual(store.projects(),[config])
             with store.connect() as db:
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM snapshots').fetchone()[0],0)
                 self.assertEqual(db.execute('SELECT COUNT(*) FROM cache').fetchone()[0],0)
         self.assertEqual(len(packet['data']['issues']),40)
-        self.assertEqual(len(packet['flow']),9)
-        self.assertEqual(len(packet['releaseBurn']),6)
+        self.assertNotIn('flow',packet)
+        self.assertEqual(len(packet['releaseBurn']),5)
+        self.assertEqual(len(packet['report']['velocity']),5)
+        self.assertTrue(packet['releaseReport']['points'])
         self.assertEqual(packet['report']['today'],'2026-12-25')
         self.assertIn('実測履歴ではありません',packet['evidence'])
         self.assertIn('架空',packet['evidence'])

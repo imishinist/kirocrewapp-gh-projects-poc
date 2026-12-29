@@ -12,23 +12,15 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.github import GitHubError, fetch_project, resolve, fetch_repository_milestones
 from backend.metrics import report
-from backend.store import Store
+from backend.store import Store, Syncing
 from backend.projects import validate, merge_projects, charts
+from backend import suggest
 
 ROOT = Path(__file__).resolve().parents[1]
-DEMO = '--demo' in sys.argv
+# Test-only: serves fixtures/ instead of GitHub (used by Playwright). Never offered to users.
+FIXTURE = '--fixture' in sys.argv
 STORE = None
-
-
-def project_template():
-    """Offer receipt defaults for the normal settings form; never auto-save."""
-    receipt = json.loads((ROOT/'fixtures/test-resources.json').read_text())
-    _, kind, owner, _, number = urlsplit(receipt['project']).path.split('/')
-    return dict(name='実テスト • Project13',
-                sources=[dict(kind='organization' if kind == 'orgs' else 'user', owner=owner, number=int(number))],
-                repos=['https://github.com/'+r for r in receipt['repos']],
-                iterationField='ITERATION:Sprint', numeric='', enum='SINGLE_SELECT:Checkpoint',
-                statusField='SINGLE_SELECT:Status', milestoneRepo='https://github.com/'+receipt['repos'][0])
+SYNC_WAIT = 8  # seconds a request waits for a sync; the gateway proxy times out at 30s
 
 
 def authorized(header, method, target, body):
@@ -70,20 +62,28 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 <= length <= 65536:
                 return self.send(413, {'error':'リクエストが大きすぎます。'})
             raw = self.rfile.read(length)
-            if not DEMO and not authorized(self.headers.get('X-KiroCrew-Proxy', ''), method, self.path, raw):
+            if not FIXTURE and not authorized(self.headers.get('X-KiroCrew-Proxy', ''), method, self.path, raw):
                 return self.send(401, {'error':'gateway署名が必要です。'})
             path = parsed.path.removeprefix('/api')
-            if DEMO and method != 'GET':
-                return self.send(403, {'error':'公開デモは読取専用です。'})
+            if FIXTURE and method != 'GET':
+                return self.send(403, {'error':'fixtureサーバーは読取専用です。'})
             q = {k:v[-1] for k,v in parse_qs(parsed.query).items()}
+            if path.startswith('/suggest/') and method == 'GET':
+                kind = path.removeprefix('/suggest/')
+                if kind not in ('owners', 'projects', 'repos'):
+                    return self.send(404, {'error':'見つかりません。'})
+                if FIXTURE:
+                    return self.send(200, {'items': suggest.fixture_items(ROOT/'fixtures/suggest.json', kind, q.get('q', ''), q.get('owner', ''))})
+                found = {'owners': lambda: suggest.owners(q.get('q', '')), 'projects': lambda: suggest.projects(q.get('owner', ''), q.get('q', '')), 'repos': lambda: suggest.repos(q.get('q', ''))}[kind]()
+                return self.send(200, {'items': found})
             if path == '/projects':
                 if method == 'GET':
-                    return self.send(200, {'projects': STORE.projects(), 'projectTemplate': None if DEMO else project_template()})
+                    return self.send(200, {'projects': STORE.projects(), 'fixture': FIXTURE})
                 value = validate(json.loads(raw))
                 previous = next((p for p in STORE.projects() if p['id'] == value['id']), None)
                 if previous:
                     scope_changed = any(previous.get(k) != value.get(k) for k in ('sources', 'repos'))
-                    for choice, field in (('iteration', 'iterationField'), ('epic', 'enum'), ('milestone', 'milestoneRepo')):
+                    for choice, field in (('iteration', 'iterationField'), ('epic', 'enum'), ('epicGroup', 'enum'), ('milestone', 'milestoneRepo')):
                         if scope_changed or previous.get(field) != value.get(field):
                             value[choice] = ''
                 STORE.save_project(value)
@@ -93,11 +93,11 @@ class Handler(BaseHTTPRequestHandler):
                     value = validate(dict(name='catalog', sources=json.loads(q.get('sources', '[]'))))
                 else:
                     value = next((v for v in STORE.projects() if v['id'] == q.get('id')), None)
-                    if value is None and q.get('id') != 'demo':
+                    if value is None and not (FIXTURE and q.get('id') == 'demo'):
                         return self.send(404, {'error':'projectが見つかりません。'})
                     if value is None:
                         value = json.loads((ROOT/'fixtures/demo-project.json').read_text())['selection']
-                demo = value['id'] == 'demo' or DEMO
+                demo = FIXTURE
                 if demo:
                     fixture = json.loads((ROOT/'fixtures/demo-project.json').read_text())
                     data = fixture['data']
@@ -110,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
                         for source in value['sources']:
                             parts.append(fetch_project(resolve(source['owner'], source['number'], source['kind'])))
                         return merge_projects(parts)
-                    packet = STORE.sync(key, load_logical, ttl=0 if q.get('refresh') == '1' else 300)
+                    packet = STORE.sync_async(key, load_logical, ttl=0 if q.get('refresh') == '1' else 300, wait=SYNC_WAIT)
                     data = packet['data']
                     observations = STORE.observations(key)
                 if path == '/catalog':
@@ -118,20 +118,20 @@ class Handler(BaseHTTPRequestHandler):
                 selection = dict(value, **json.loads(q.get('selection', '{}')))
                 if value.get('milestoneRepo') and not demo:
                     repo = value['milestoneRepo'].removeprefix('https://github.com/').rstrip('/')
-                    milestone_packet = STORE.sync('repo-milestones:'+repo, lambda:fetch_repository_milestones(repo), ttl=0 if q.get('refresh') == '1' else 300)
+                    milestone_packet = STORE.sync_async('repo-milestones:'+repo, lambda:fetch_repository_milestones(repo), ttl=0 if q.get('refresh') == '1' else 300, wait=SYNC_WAIT)
                     known = {i['id']:i for i in data['issues']}
                     data = dict(data, milestoneCatalog=milestone_packet['data']['milestones'], milestoneIssues=[known.get(i['id'], i) for i in milestone_packet['data']['issues']])
                     packet = dict(packet, data=data)
                     if milestone_packet['stale']:
                         packet.update(stale=True, warning='マイルストーンは前回の同期値です。')
-                computed = charts(data, selection, observations, fixture['now'] if demo else None)
+                computed = charts(data, selection, observations, fixture['now'] if demo else None, None if demo else STORE, '' if demo else key)
                 if demo:
-                    computed.update(evidence='デモ • 架空データ・架空履歴 / '+fixture['now'][:10]+'基準（Asia/Tokyo）。バーンは現在の割当・数値による再構成。予定とStatusはデモ専用の架空スナップショットです。実測履歴ではありません。')
+                    computed.update(evidence='fixture • 架空データ・架空履歴 / '+fixture['now'][:10]+'基準（Asia/Tokyo）。バーンは現在の割当・数値による再構成。予定とStatusはfixture専用の架空スナップショットです。実測履歴ではありません。')
                 return self.send(200, dict(**packet, **computed, observations=observations))
             if path == '/report' and method == 'GET':
                 q = {k:v[-1] for k,v in parse_qs(parsed.query).items()}
                 selection = json.loads(q.get('selection','{}'))
-                if q.get('demo', 'true') == 'true' or DEMO:
+                if FIXTURE:
                     data = json.loads((ROOT/'fixtures/demo.json').read_text())
                     packet = dict(data=data, stale=False, syncedAt=None)
                     key = 'demo'
@@ -141,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
                     key = f'{kind}:{owner}:{number}'
                     def load():
                         return fetch_project(resolve(owner,number,kind))
-                    packet = STORE.sync(key, load)
+                    packet = STORE.sync_async(key, load, wait=SYNC_WAIT)
                     data, now = packet['data'], None
                 goals = STORE.goals(key, selection.get('enum',''))
                 if data.get('demo') and selection.get('enum') == 'checkpoint':
@@ -162,8 +162,12 @@ class Handler(BaseHTTPRequestHandler):
                 STORE.save_goal(v['project'],v['field'],v['checkpoint'],v['month'],v['amount'])
                 return self.send(200, {'saved':True})
             return self.send(404, {'error':'見つかりません。'})
+        except Syncing as exc:
+            return self.send(202, {'syncing':True, 'key':exc.key, 'startedAt':exc.started_at})
         except (ValueError, KeyError, TypeError) as exc:
-            return self.send(400, {'error': '入力を確認してください。'})
+            # Only our own one-sentence Japanese messages are shown; raw exception text never is.
+            reason = str(exc) if type(exc) is ValueError and re.fullmatch(r'[぀-ヿ一-鿿A-Za-z0-9]{1,60}。', str(exc)) else ''
+            return self.send(400, {'error': '入力を確認してください。' + reason})
         except GitHubError as exc:
             return self.send(502, {'error':str(exc), 'code':exc.code})
         except Exception:
@@ -171,6 +175,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    folder = Path(os.environ.get('KIROCREW_APP_DATA_DIR', Path(os.environ.get('KIROCREW_HOME', ROOT))/'apps'/'gh-projects-insights'/'data')) if not DEMO else ROOT/'data'
+    folder = Path(os.environ.get('KIROCREW_APP_DATA_DIR', Path(os.environ.get('KIROCREW_HOME', ROOT))/'apps'/'gh-projects-insights'/'data')) if not FIXTURE else ROOT/'data'
     STORE = Store(folder/'projects.sqlite3')
     ThreadingHTTPServer(('127.0.0.1', int(os.environ.get('PORT','8791'))), Handler).serve_forever()

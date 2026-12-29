@@ -1,6 +1,6 @@
 {
   "now": "2026-12-25T12:00:00+09:00",
-  "selection": {"id": "demo", "name": "デモ", "sources": [], "repos": [], "iterationField": "ITERATION:Sprint", "numeric": "", "enum": "SINGLE_SELECT:チェックポイント", "statusField": "SINGLE_SELECT:Status", "milestoneRepo": "https://github.com/demo/api", "milestone": "demo-m2"},
+  "selection": {"id": "demo", "name": "デモ", "sources": [], "repos": [], "iterationField": "ITERATION:Sprint", "numeric": "", "enum": "SINGLE_SELECT:チェックポイント", "statusField": "SINGLE_SELECT:Status", "milestoneRepo": "https://github.com/demo/api", "milestone": "demo-m2", "epicGroups": [{"name": "登録まわり（デモ）", "epics": ["バリデーション", "新規登録"]}]},
   "data": {
     "id": "demo",
     "title": "開発チーム / 架空デモ",
