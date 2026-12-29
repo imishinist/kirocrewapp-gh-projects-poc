@@ -335,3 +335,15 @@ DBのschema、既存cache、観測履歴、製品設定への移行・削除は�
 新旧の設定・単位が混ざらず、初回未取得Project切替2経路のscroll差は0pxだった。
 1440×1000の設定/表示の2枚を実際に開き、フォームの入力値、同じ保存Projectの表示、
 文字と選択欄の収まりを確認した。画像は隔離fixtureであり、実App成功の代用にはしない。
+
+## CIの画像保存先（2026-12-29追記）
+
+head `c1c71b4`のCIは、設定flowの画像保存で失敗した。
+`KIROCREW_SCRATCH`未設定でも非nullと見なし、`join(undefined, ...)`になっていた。
+同じ前提の3箇所（設定・dashboard・opt-in light/dark）を`test.info().outputPath()`へ統一した。
+assert・skip条件・製品コード・production ESMは変更していない。
+`env -u KIROCREW_SCRATCH`で設定flowの空/既存Projectの限定2件を実行し、両件成功。
+設定とdashboardのPNGもPlaywrightの試験別出力先へ生成された。
+全suite・build・opt-in実GitHub試験は再実行せず、公開・push/update/mergeも行わない。
+ESM SHA-256は前後とも`97b141116683dcb2520697ca95312cbeacd1a19e61dc57a0d97bb39e1a59c2c8`。
+固定commitを親確認へ渡し、新headのCI成功前に完了としない。
