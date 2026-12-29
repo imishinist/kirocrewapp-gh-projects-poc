@@ -14,7 +14,7 @@ test('demo reports and roadmap are usable',async({page})=>{
  await page.evaluate(()=>window.scrollTo(0,0))
  await page.screenshot({path:new URL('../../evidence/overview.png',import.meta.url).pathname})
  await page.getByRole('combobox',{name:'集計',exact:true}).selectOption('points')
- await expect(page.getByText('数値未設定:',{exact:false})).toBeVisible()
+ await expect(page.getByText('数値未取得・未設定:',{exact:false})).toBeVisible()
  await page.getByRole('button',{name:'ロードマップ',exact:true}).click()
  await expect(page.getByRole('heading',{name:'チェックポイントのロードマップ'})).toBeVisible()
  await expect(page.getByRole('button',{name:'目標を保存'})).toBeDisabled()

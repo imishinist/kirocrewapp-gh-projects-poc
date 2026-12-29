@@ -43,11 +43,18 @@ def missing_closed_history(issue):
     return current_closed(issue) and not issue['events']
 
 
+def missing_numeric(issue, field):
+    if not field:
+        return False
+    value = issue['fields'].get(field)
+    return type(value) not in (int, float) or not isfinite(value) or value < 0
+
+
 def weight(issue, field):
+    """Known subtotal contribution; callers must also expose missing_numeric counts."""
     if not field:
         return 1
-    value = issue['fields'].get(field)
-    return value if isinstance(value, (int, float)) and isfinite(value) and value >= 0 else 0
+    return 0 if missing_numeric(issue, field) else issue['fields'][field]
 
 
 def project_date(start, remaining, sample, rate):
@@ -114,14 +121,14 @@ def report(data, selection, goals=None, now=None):
             elapsed += d.weekday() < 5
             active = [i for i in scoped if day(i['createdAt'], tz) <= d]
             known = not any(missing_closed_history(i) for i in active)
-            burn.append(dict(date=d.isoformat(), remaining=sum(weight(i, numeric) for i in active if not closed_at(i, d, tz)) if d <= today and known else None, ideal=round(total * (1 - elapsed / business_days), 2) if business_days else total))
+            burn.append(dict(date=d.isoformat(), missingNumeric=sum(missing_numeric(i, numeric) for i in active), remaining=sum(weight(i, numeric) for i in active if not closed_at(i, d, tz)) if d <= today and known else None, ideal=round(total * (1 - elapsed / business_days), 2) if business_days else total))
     velocity = []
     for it in sorted(iterations.values(), key=lambda i: i['startDate']):
         end = day(it['startDate']) + timedelta(days=it['duration'] - 1)
         group = [i for i in issues if i['fields'].get(iteration_field) == it['id']]
         # Completed during the iteration, not issues closed before its start.
         complete = [i for i in group if closed_at(i, min(end, today), tz) and any(e['closed'] and day(it['startDate']) <= day(e['at'], tz) <= min(end, today) for e in i['events'])]
-        velocity.append(dict(title=it['title'], value=None if any(missing_closed_history(i) for i in group) else sum(weight(i, numeric) for i in complete), end=end.isoformat()))
+        velocity.append(dict(title=it['title'], missingNumeric=sum(missing_numeric(i, numeric) for i in group), value=None if any(missing_closed_history(i) for i in group) else sum(weight(i, numeric) for i in complete), end=end.isoformat()))
     groups = {}
     for issue in issues:
         groups.setdefault(issue['fields'].get(enum) or '未設定', []).append(issue)
@@ -161,5 +168,5 @@ def report(data, selection, goals=None, now=None):
     history_issues = {i['id']:i for i in issues}
     history_issues.update({i['id']:i for i in data.get('milestoneIssues',[]) if not repos or i['repo'] in repos})
     missing_history = sum(missing_closed_history(i) for i in history_issues.values())
-    missing = sum(numeric not in i['fields'] for i in scoped) if numeric else 0
-    return dict(today=today.isoformat(), timezone=tz, total=total, done=done, remaining=total-done, due=due.isoformat() if due else None, overdue=bool(due and today > due and total > done), burn=burn, velocity=velocity, progress=progress, monthly=[dict(month=k, count=v) for k,v in sorted(months.items())], milestones=milestones, goals=goal_reports, missingNumeric=missing, missingHistory=missing_history, history='デモ履歴' if data.get('demo') else '現在のフィールド値による再構成（割当・ポイント・チェックポイントの過去値は未取得）', scope='Project内のissueを集計。milestone予測はProjectに登場するmilestone全体のissueを集計。')
+    missing = sum(missing_numeric(i, numeric) for i in scoped)
+    return dict(today=today.isoformat(), timezone=tz, total=total, done=done, remaining=total-done, due=due.isoformat() if due else None, overdue=bool(due and today > due and total > done), burn=burn, velocity=velocity, progress=progress, monthly=[dict(month=k, count=v) for k,v in sorted(months.items())], milestones=milestones, goals=goal_reports, missingNumeric=missing, missingHistory=missing_history, history='デモ履歴' if data.get('demo') else '現在のポイントを作成時から適用した再構成（割当・ポイント・チェックポイントの過去値は未取得）', scope='Project内のissueを集計。milestone予測はProjectに登場するmilestone全体のissueを集計。')

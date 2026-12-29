@@ -1,7 +1,7 @@
 // Pure helpers for the progress list. Numbers come from the backend (same scope_report as the detail cards).
 export type SortKey='name'|'status'|'percent'|'remaining'|'forecast'
 export type Sort={key:SortKey;dir:'asc'|'desc'}|null
-const ORDER:Record<string,number>={active:0,notstarted:1,done:2,empty:3}
+const ORDER:Record<string,number>={active:0,notstarted:1,done:2,empty:3,unknown:4}
 const value=(r:any,key:SortKey):string|number|null=>key==='name'?r.name:key==='status'?ORDER[r.status]:key==='percent'?r.percent:key==='remaining'?r.remaining:r.forecast.date
 // No sort = the server order (settings order / due date). Rows without a value (no forecast, no total) always go last.
 export function sortRows(rows:any[],sort:Sort){
@@ -18,7 +18,7 @@ export function sortRows(rows:any[],sort:Sort){
 }
 // Header click cycles: ascending, descending, back to the server order.
 export const nextSort=(sort:Sort,key:SortKey):Sort=>!sort||sort.key!==key?{key,dir:'asc'}:sort.dir==='asc'?{key,dir:'desc'}:null
-export const STATUS:Record<string,string>={done:'✓ 完了',active:'▶ 進行中',notstarted:'○ 未着手',empty:'– 対象なし'}
+export const STATUS:Record<string,string>={unknown:'? 数値不足',done:'✓ 完了',active:'▶ 進行中',notstarted:'○ 未着手',empty:'– 対象なし'}
 export function deadlineText(r:any):{text:string;warn:boolean}|null{
  if(!r.due)return null
  const d=r.deadline

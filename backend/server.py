@@ -119,8 +119,7 @@ class Handler(BaseHTTPRequestHandler):
                 if value.get('milestoneRepo') and not demo:
                     repo = value['milestoneRepo'].removeprefix('https://github.com/').rstrip('/')
                     milestone_packet = STORE.sync_async('repo-milestones:'+repo, lambda:fetch_repository_milestones(repo), ttl=0 if q.get('refresh') == '1' else 300, wait=SYNC_WAIT)
-                    known = {i['id']:i for i in data['issues']}
-                    data = dict(data, milestoneCatalog=milestone_packet['data']['milestones'], milestoneIssues=[known.get(i['id'], i) for i in milestone_packet['data']['issues']])
+                    data = dict(data, milestoneCatalog=milestone_packet['data']['milestones'], milestoneIssues=milestone_packet['data']['issues'])
                     packet = dict(packet, data=data)
                     if milestone_packet['stale']:
                         packet.update(stale=True, warning='マイルストーンは前回の同期値です。')

@@ -5,7 +5,7 @@ import re
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 from uuid import uuid4
-from backend.metrics import day, closed_at, weight, report
+from backend.metrics import day, closed_at, weight, missing_numeric, report
 from backend.scope_report import scope_report, progress_row
 from backend.planned import planned_row
 
@@ -111,7 +111,8 @@ def merge_projects(packets):
             else:
                 issues[issue['id']] = dict(issue, fields=normalized)
         for issue in data.get('milestoneIssues', []):
-            milestone_issues[issue['id']] = issue
+            normalized = {mapping[k]: iterations.get(v, v) if isinstance(v, str) else v for k, v in issue['fields'].items() if k in mapping}
+            milestone_issues[issue['id']] = dict(issue, fields=normalized)
     return dict(id='logical', title=' / '.join(p['title'] for p in packets), url='', demo=all(p.get('demo') for p in packets), fields=list(fields.values()), issues=list(issues.values()), milestoneIssues=list(milestone_issues.values()), omitted=sum(p.get('omitted', 0) for p in packets), warnings=sorted(set(warnings)))
 
 
@@ -126,20 +127,22 @@ def burndown_series(group, iterations, today, tz, numeric):
                    through=end.isoformat() if start <= today else None,
                    source='reconstructed', startRemaining=None, added=None,
                    completed=None, baseBefore=baseline, baseline=None,
-                   remaining=None, remainingRange=None, addedRange=None, completedRange=None)
+                   remaining=None, remainingRange=None, addedRange=None, completedRange=None, missingNumeric=0)
         if start <= today:
             active = [i for i in group if day(i['createdAt'], tz) <= end]
-            existing = [i for i in active if day(i['createdAt'], tz) < start]
-            new = [i for i in active if day(i['createdAt'], tz) >= start]
-            added = None if any(numeric and numeric not in i['fields'] for i in new) else sum(weight(i, numeric) for i in new)
-            known = not any(closed_at(i, end, tz) is None or (numeric and numeric not in i['fields']) for i in active)
+            missing = sum(missing_numeric(i, numeric) for i in active)
+            known_values = [i for i in active if not missing_numeric(i, numeric)]
+            existing = [i for i in known_values if day(i['createdAt'], tz) < start]
+            new = [i for i in known_values if day(i['createdAt'], tz) >= start]
+            added = sum(weight(i, numeric) for i in new)
+            known = not any(closed_at(i, end, tz) is None for i in active)
             before = start - timedelta(days=1)
             known = known and not any(closed_at(i, before, tz) is None for i in existing)
             next_base = baseline - added if baseline is not None and added is not None else None
-            row.update(added=added, baseline=next_base)
+            row.update(added=added, baseline=next_base, missingNumeric=missing)
             if known:
                 initial = sum(weight(i, numeric) for i in existing if not closed_at(i, before, tz))
-                remaining = sum(weight(i, numeric) for i in active if not closed_at(i, end, tz))
+                remaining = sum(weight(i, numeric) for i in known_values if not closed_at(i, end, tz))
                 # Net consumption: reopening restores work, including across iterations.
                 completed = initial + added - remaining
                 row.update(startRemaining=initial, completed=completed, remaining=remaining)
@@ -227,9 +230,12 @@ def charts(data, selection, observations, now=None, plan_store=None, project_key
     result['velocity'] = result['velocity'][:len(shown)]
     for row, it in zip(result['velocity'], shown):
         row.update(planned_row(it, observations, now_dt, tz, iteration_field, numeric, selection['repos'], plan_store, project_key))
-    release_pool = data.get('milestoneIssues', data['issues'])
+    known = {i['id']: i for i in data['issues']}
+    # Preserve release membership/state from its own fetch; join only current Project fields.
+    release_pool = [dict(i, fields=dict(i['fields'], **known.get(i['id'], {}).get('fields', {})))
+                    for i in data.get('milestoneIssues', data['issues'])]
     epic_issues = [i for i in issues if (i['fields'].get(enum) or '未設定') == epic] if enum else []
-    release_issues = [i for i in data.get('milestoneIssues', data['issues']) if (i.get('milestone') or {}).get('id') == milestone and i['repo'] == milestone_repo]
+    release_issues = [i for i in release_pool if (i.get('milestone') or {}).get('id') == milestone and i['repo'] == milestone_repo]
     current_issues = [i for i in issues if i['fields'].get(iteration_field) == selection['iteration']] if selection['iteration'] else []
     unit = next((f['name'] for f in data['fields'] if f['id'] == numeric), 'issue件数')
     progress = progress_lists(issues, release_pool, epics, group_defs, milestones, enum, milestone_repo, numeric, today, tz)
@@ -243,4 +249,4 @@ def charts(data, selection, observations, now=None, plan_store=None, project_key
                 groupReport=scope_report(group_issues, today, tz, numeric) if group else None,
                 groupInfo=dict(epics=group['epics'], unknown=[e for e in group['epics'] if e not in known_epics]) if group else None,
                 releaseBurn=burndown_series(release_issues, shown, today, tz, numeric) if milestone else [],
-                evidence='バーンは現在の割当・数値による再構成。予定は開始日観測の参考値で、計画確定値ではありません。リリースは指定repoの現在のmilestone所属・Numberで全体を再構成。過去のmilestone割当・Number変更は不明。数値未取得のissueがある期間は不明。')
+                evidence='バーンは現在の割当・数値による再構成。予定は開始日観測の参考値で、計画確定値ではありません。リリースは指定repoの現在のmilestone所属・Numberで全体を再構成。現在のポイントは作成時から適用します。過去のmilestone割当・Number変更は不明。数値未取得・未設定は既知分に含めず、不足件数を表示します。')
