@@ -66,4 +66,4 @@ def scope_report(issues, today, tz, numeric=''):
     forecast = dict(date=head['date'], range=[dates[0], dates[-1]] if len(dates) > 1 else None, basis=basis,
                     perDay=head['perDay'], sample=head['sample'], reason=reason)
     return dict(points=points, today=today.isoformat(), total=total_now, done=done_now, remaining=remaining,
-                added=total_now - points[0]['total'], missingHistory=missing, truncated=start > first, forecast=forecast)
+                added=total_now - (points[0]['total'] if points else 0), missingHistory=missing, truncated=start > first, forecast=forecast)

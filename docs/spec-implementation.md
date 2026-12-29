@@ -10,9 +10,6 @@ TypeScript/ESM build、独立preview build成功。npm auditは問題0。
   修正前は最後のm2がm1へ戻ることを確認。project別の最新値を即時保持し、
   設定/選択のPOSTを同じproject内で直列化。古い応答で最新値を上書きしない。
   修正後は最大同時POST1、最新epic/m2を保持し、再読込後も一致。
-- Number自体がsnapshot.fieldsにない過去のCFD点を除外し、除外数を表示。
-  修正前はTodo=0の点が残ることを確認。修正後はその点だけ除外。
-  観測済みNumberのissue単位未設定=0、件数モードは維持する回帰も成功。
 
 この修正でhost導入を再試行していない。実hostの未確認範囲は下記のまま。
 
@@ -29,7 +26,6 @@ TypeScript/ESM build、独立preview build成功。npm auditは問題0。
 | epicバーン | 残量/当期完了の上下積み棒、選択保存 | 正負/選択保存UI試験 | 過去のepic割当は未取得 |
 | releaseバーン | 指定repoの全milestoneと全issue、選択保存 | 空milestone・issueページング単体、5グラフUI | Projects外issueのNumberは未取得なら不明 |
 | ベロシティ | 予定/完了の並列棒、予定の観測時刻表 | 観測あり/なし単体試験、UI不明表示 | 予定は開始日観測の参考値。計画確定履歴なし |
-| 累積フロー | Status実測をAreaで積み上げ | 観測時刻のみを返す単体、明示fixture UI | 観測前・観測間のStatus履歴なし |
 | 旧DBと旧指標保持 | CREATE TABLE追加のみ、旧6指標を別表示 | 旧schemaのgoal、cache、snapshot保持試験、旧UI4試験 | 実hostのDB更新は親側で確認 |
 | host entry | ui/相対のdist/index.mjs、default React component | 実host旧URL404/正URL200、build成果物import/provider/API-prefix試験 | artifact試験は隔離SDK fixture。実host確認の代用ではない |
 

@@ -16,9 +16,6 @@
 .gpi .unit-select{max-width:300px;margin-bottom:20px}
 .gpi .project-read-state{min-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:800px){.gpi .project-settings{grid-template-columns:1fr}.gpi .project-settings aside{flex-direction:row;flex-wrap:wrap}.gpi header{gap:12px;flex-wrap:wrap}}
-.gpi .segmented{display:inline-flex;gap:0;margin:6px 0}
-.gpi .segmented button{border-radius:0;padding:4px 12px}
-.gpi .segmented button[aria-pressed=true]{background:var(--gpi-accent,#047558);color:#fff}
 .gpi .sync-state{font-size:12px;color:var(--gpi-muted)}
 .gpi .report-basis{font-size:12px;margin:8px 0}
 .gpi .epic-groups{border:1px solid var(--line);border-radius:6px;margin:0 0 16px;padding:10px}

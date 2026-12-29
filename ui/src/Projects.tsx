@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {getSynced,getRevalidated} from './sync'
-import {FLOW_RANGES,flowWindow,reportRows} from './report'
-import {ResponsiveContainer,LineChart,ComposedChart,ReferenceArea,Line,BarChart,Bar,AreaChart,Area,XAxis,YAxis,Tooltip,Legend,CartesianGrid,ReferenceLine} from 'recharts'
+import {reportRows} from './report'
+import {ResponsiveContainer,LineChart,ComposedChart,ReferenceArea,Line,BarChart,Bar,Area,XAxis,YAxis,Tooltip,Legend,CartesianGrid,ReferenceLine} from 'recharts'
 type Api={get(path:string):Promise<any>;post(path:string,body:unknown):Promise<any>}
 const colors=['var(--accent,#047558)','var(--aim,#7c3aed)','var(--warn,#a16207)','var(--info,#0891b2)','#db2777','#65a30d']
 const blank=()=>({name:'新しいproject',sources:[],repos:[],iterationField:'',numeric:'',enum:'',statusField:'',milestoneRepo:''} as any)
@@ -15,25 +15,24 @@ function readCache(id:string){try{const v=JSON.parse(localStorage.getItem(cacheK
 function writeCache(id:string,r:any){try{const {observations,data,...rest}=r;localStorage.setItem(cacheKey(id),JSON.stringify({...rest,data:{demo:data.demo,fields:data.fields,warnings:data.warnings||[]}}))}catch{}}
 const burnColors=['#dc2626','#6b7280'],burnDashes=['','6 4']
 function parseGroups(groups:{name:string;text:string}[]){return groups.map(g=>{const epics=[...new Set(g.text.split('\n').map(e=>e.trim()).filter(Boolean))];if(!g.name.trim()||!epics.length)throw Error('epic groupには名前とepicを1つ以上入力してください。');return {name:g.name.trim(),epics}})}
-function Plot({rows,kind,keys,x='title',palette=colors,dashes=[]}:{rows:any[];kind:'line'|'bar'|'area';keys:string[];x?:string;palette?:string[];dashes?:string[]}){
+function Plot({rows,kind,keys,x='title',palette=colors,dashes=[]}:{rows:any[];kind:'line'|'bar';keys:string[];x?:string;palette?:string[];dashes?:string[]}){
  const axes=<><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey={x}/><YAxis/><Tooltip/><Legend/><ReferenceLine y={0} stroke="currentColor"/></>
- return <div className="chart" role="img" aria-label={keys.join(' / ')}><ResponsiveContainer width="100%" height={270}>{kind==='line'?<LineChart data={rows}>{axes}{keys.map((k,n)=><Line key={k} dataKey={k} name={k} stroke={palette[n%palette.length]} strokeDasharray={dashes[n]||undefined} strokeWidth={dashes[n]?2:3} legendType="plainline" dot={false} connectNulls={false} isAnimationActive={false}/>)}</LineChart>:kind==='area'?<AreaChart data={rows}>{axes}{keys.map((k,n)=><Area key={k} dataKey={k} stackId="status" fill={colors[n%colors.length]} stroke={colors[n%colors.length]} isAnimationActive={false}/>)}</AreaChart>:<BarChart data={rows}>{axes}{keys.map((k,n)=><Bar key={k} dataKey={k} fill={colors[n%colors.length]} isAnimationActive={false}/>)}</BarChart>}</ResponsiveContainer></div>
+ return <div className="chart" role="img" aria-label={keys.join(' / ')}><ResponsiveContainer width="100%" height={270}>{kind==='line'?<LineChart data={rows}>{axes}{keys.map((k,n)=><Line key={k} dataKey={k} name={k} stroke={palette[n%palette.length]} strokeDasharray={dashes[n]||undefined} strokeWidth={dashes[n]?2:3} legendType="plainline" dot={false} connectNulls={false} isAnimationActive={false}/>)}</LineChart>:<BarChart data={rows}>{axes}{keys.map((k,n)=><Bar key={k} dataKey={k} fill={colors[n%colors.length]} isAnimationActive={false}/>)}</BarChart>}</ResponsiveContainer></div>
 }
 function ReportCard({report,unit,label}:{report:any;unit:string;label:string}){
  if(!report)return <p>{label}を選ぶとレポートを表示します。</p>
  const f=report.forecast,rows=reportRows(report)
- return <><h3>{label}レポート（全体・完了・残り）</h3>
- <div className="chart" role="img" aria-label={`${label}レポート。全体は黒線、完了は緑、残りは青の積み上げ、完了予測はオレンジの破線。`}><ResponsiveContainer width="100%" height={270}><ComposedChart data={rows}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="日" minTickGap={40}/><YAxis/><Tooltip/><Legend/><ReferenceLine y={0} stroke="currentColor"/>
-  {f.range&&<ReferenceArea x1={f.range[0]} x2={f.range[1]} fill="#ea580c" fillOpacity={.12}/>}
-  <Area dataKey="完了" stackId="s" fill="#16a34a" stroke="#16a34a" fillOpacity={.6} isAnimationActive={false}/>
-  <Area dataKey="残り" stackId="s" fill="#2563eb" stroke="#2563eb" fillOpacity={.45} isAnimationActive={false}/>
+ return <><h3>{label}レポート（全体・完了・完了予測）</h3>
+ <div className="chart" role="img" aria-label={`${label}レポート。全体は黒線、完了は緑。完了の線を直近のペースで右上へ延ばし、全体の線と交わる点が完了予測日。オレンジの破線が予測、帯が14/28/56日ペースの範囲。`}><ResponsiveContainer width="100%" height={270}><ComposedChart data={rows}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="日" minTickGap={40}/><YAxis/><Tooltip/><Legend/><ReferenceLine y={0} stroke="currentColor"/>
+  <Area dataKey="予測幅" name="予測の範囲（14/28/56日）" stroke="none" fill="#ea580c" fillOpacity={.18} legendType="square" connectNulls isAnimationActive={false}/>
+  <Area dataKey="完了" stroke="#16a34a" fill="#16a34a" fillOpacity={.25} strokeWidth={2} isAnimationActive={false}/>
   <Line dataKey="全体" stroke="#111827" strokeWidth={2} type="stepAfter" dot={false} isAnimationActive={false}/>
-  <Line dataKey="予測" stroke="#ea580c" strokeWidth={2} strokeDasharray="6 4" legendType="plainline" dot={false} connectNulls isAnimationActive={false}/>
-  {f.date&&<ReferenceLine x={f.date} stroke="#ea580c" label={{value:`予測 ${f.date}`,position:'insideTopRight',fill:'#ea580c'}}/>}
+  <Line dataKey="予測" name="完了の予測（28日ペース）" stroke="#ea580c" strokeWidth={2} strokeDasharray="6 4" legendType="plainline" dot={false} connectNulls isAnimationActive={false}/>
+  {f.date&&<ReferenceLine x={f.date} stroke="#ea580c" label={{value:`予測 ${f.date}`,position:'insideTopLeft',fill:'#ea580c'}}/>}
  </ComposedChart></ResponsiveContainer></div>
  {!report.points.length&&<p>{label}のissueがありません。</p>}<p className="report-summary"><strong>{f.date?`完了予測: ${f.date}${f.range?`（範囲 ${f.range[0]}〜${f.range[1]}）`:''}`:`予測なし: ${f.reason||'—'}`}</strong> · 残り {report.remaining} / 全体 {report.total}（{unit}）· 期間中の範囲増 {report.added}</p>
  {f.basis.length>0&&<table className="report-basis"><thead><tr><th>根拠の期間</th><th>完了件数</th><th>ペース（{unit}/営業日）</th><th>予測日</th></tr></thead><tbody>{f.basis.map((b:any)=><tr key={b.window} aria-current={b.window===28?'true':undefined}><th>直近{b.window}日{b.window===28?'（採用）':''}</th><td>{b.sample}件</td><td>{b.perDay}</td><td>{b.date??'予測不可'}</td></tr>)}</tbody></table>}
- <p className="scope">全体は、現在このスコープにあるissueの作成日から再構成します。過去の割当変更・除外は不明で、作成日以降に増えた分を「範囲増」として表します。完了はclose/reopen履歴から復元し、予測は直近の完了ペースが続く前提（営業日換算、単純外挿）です。{report.truncated?'直近180日のみ表示。':''}{report.missingHistory>0?`完了履歴のないissueが${report.missingHistory}件あり、その間は不明です。`:''}</p></>
+ <p className="scope">全体は、現在このスコープにあるissueの作成日から再構成します。過去の割当変更・除外は不明で、作成日以降に増えた分を「範囲増」として表します。完了はclose/reopen履歴から復元し、予測は完了の線を直近の完了ペースで延ばした単純外挿（営業日換算）で、全体が今後増えない前提です。{report.truncated?'直近180日のみ表示。':''}{report.missingHistory>0?`完了履歴のないissueが${report.missingHistory}件あり、その間は不明です。`:''}</p></>
 }
 function ScopeBurn({rows,scope}:{rows:any[];scope:'epic'|'epic group'|'リリース'}){
  const [width,setWidth]=useState(0)
@@ -46,13 +45,13 @@ function ScopeBurn({rows,scope}:{rows:any[];scope:'epic'|'epic group'|'リリー
 }
 export default function Projects({api,base,preview=false}:{api:Api;base:string;preview?:boolean}){
  const [projects,setProjects]=useState<any[]>([]),[template,setTemplate]=useState<any>(null),[ready,setReady]=useState(false),[id,setId]=useState('demo'),[mode,setMode]=useState('dashboard'),[draft,setDraft]=useState<any>(blank),[urls,setUrls]=useState(''),[repoText,setRepoText]=useState(''),[catalog,setCatalog]=useState<any>(null),[packetState,setPacket]=useState<any>(null),[selectionState,setSelection]=useState<any>({}),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[syncNote,setSyncNote]=useState('')
- const [groups,setGroups]=useState<{name:string;text:string}[]>([]),[flowRange,setFlowRange]=useState('all'),[refresh,setRefresh]=useState(0),[loadingPanels,setLoadingPanels]=useState<string[]>([]),[saveErrors,setSaveErrors]=useState<Record<string,string>>({})
+ const [groups,setGroups]=useState<{name:string;text:string}[]>([]),[refresh,setRefresh]=useState(0),[loadingPanels,setLoadingPanels]=useState<string[]>([]),[saveErrors,setSaveErrors]=useState<Record<string,string>>({})
  const request=useRef(0),catalogRequest=useRef(0),saving=useRef(false),revisions=useRef<Record<string,number>>({})
  const latestProjects=useRef<Record<string,any>>({}),pendingSaves=useRef<Record<string,Promise<any>>>({}),packets=useRef<Record<string,any>>({}),choicesByProject=useRef<Record<string,any>>({})
  const packet=packetState?.projectId===id?packetState:packets.current[id]||packetState
  const holding=!!packet&&(packet.projectId!==id||packet.revision!==(revisions.current[id]||0))
  const selection=holding?packet.choices:selectionState
- const allPanels=['burn','epic','group','release','velocity','flow']
+ const allPanels=['burn','epic','group','release','velocity']
  // Serialize full-setting writes per project; failed writes must not block later saves.
  const persist=(value:any)=>{const key=value.id||'';const pending=(pendingSaves.current[key]||Promise.resolve()).catch(()=>{}).then(()=>api.post(base+'/projects',value));pendingSaves.current[key]=pending;return pending}
  useEffect(()=>{let live=true;api.get(base+'/projects').then(p=>{if(live){latestProjects.current=Object.fromEntries(p.projects.map((p:any)=>[p.id,p]));setProjects(p.projects);setTemplate(p.projectTemplate);let last='';try{last=localStorage.getItem('gh-projects-insights:project')||''}catch{};setId(last==='demo'||latestProjects.current[last]?last:p.projects[0]?.id||'demo')}}).catch(e=>{if(live)setError(String(e))}).finally(()=>{if(live)setReady(true)});return()=>{live=false}},[])
@@ -69,7 +68,7 @@ export default function Projects({api,base,preview=false}:{api:Api;base:string;p
   // Draw a response if this request is still the newest one; an older request never overwrites a newer one.
   const show=(response:any)=>{
    if(n!==request.current)return
-   const values=(v:any):Record<string,any>=>({burn:v.report.burn,epic:v.epicBurn,group:v.groupBurn,release:v.releaseBurn,velocity:v.report.velocity,flow:v.flow})
+   const values=(v:any):Record<string,any>=>({burn:v.report.burn,epic:v.epicBurn,group:v.groupBurn,release:v.releaseBurn,velocity:v.report.velocity})
    const sameResults=previous?panels.filter(k=>JSON.stringify(values(previous)[k])===JSON.stringify(values(response)[k])):[]
    const next={...response,projectId:id,config:p,revision,choices,refresh,sameResults};packets.current[id]=next;setPacket(next)
    if(!response.stale&&id!=='demo')writeCache(id,response)
@@ -90,9 +89,6 @@ export default function Projects({api,base,preview=false}:{api:Api;base:string;p
  const active=packet?.config,data=packet?.data,r=packet?.report
  const config=data?.fields.find((f:any)=>f.id===(active?active.iterationField:'ITERATION:Sprint'))?.configuration
  const iterations=[...(config?.iterations||[]),...(config?.completedIterations||[])]
- const flowKeys=[...new Set<string>((packet?.flow||[]).flatMap((o:any)=>Object.keys(o.values)))]
- const flowAll=(packet?.flow||[]).map((o:any)=>Object.fromEntries([['時刻',o.at],...flowKeys.map(k=>[k,o.values[k]||0])]))
- const flow=flowWindow<any>(flowAll,flowRange)
  const panel=(name:string)=>({'data-panel':name,'aria-busy':loadingPanels.includes(name)})
  const loading=(name:string)=><>{loadingPanels.includes(name)&&<span className="panel-status" role="status">更新中… 前の値を表示</span>}<p className="comparison" aria-live="polite">{packet?.sameResults?.includes(name)?'対象の数値が同じため、形は同じです。':'\u00a0'}</p></>
  const unit=packet?.scopes?.unit||data?.fields.find((f:any)=>f.id===(packet?.choices?.numeric||active?.numeric))?.name||'issue件数'
@@ -106,10 +102,9 @@ export default function Projects({api,base,preview=false}:{api:Api;base:string;p
  <section {...panel('burn')}><h2>バーンダウン</h2>{loading('burn')}<label>Iteration<select disabled={holding} aria-label="バーンのIteration" value={selection.iteration??active?.iteration??packet.currentIteration} onChange={e=>choose('iteration',e.target.value)}><option value="">現在のIteration</option>{iterations.map((i:any)=><option key={i.id} value={i.id}>{i.title}</option>)}</select><small>このパネルだけに適用</small></label>{scope('iteration',iterations.find((i:any)=>i.id===packet.currentIteration)?.title||'Iteration未設定')}{packet.scopes?.iteration===0&&<p>このIterationのissueは0件です。他のパネルは全Iterationを表示します。</p>}{r.missingHistory>0&&<p role="alert">完了履歴なし: {r.missingHistory}件。現在はstate、過去は不明です。</p>}{r.missingNumeric>0&&<p>数値未設定: {r.missingNumeric}件。合計には0として反映。</p>}
  <p>{r.burn.length?'土日も表示します。ガイドライン（灰色の破線）は土日に減りません。実績は赤の実線です。':'設定でiterationフィールドを選んでください。'}</p><Plot kind="line" rows={r.burn.map((p:any)=>({'日':p.date,'実績':p.remaining,'ガイドライン':p.ideal}))} x="日" keys={['実績','ガイドライン']} palette={burnColors} dashes={burnDashes}/><details><summary>日別の値</summary><table><thead><tr><th>日付</th><th>実績（残り）</th><th>ガイドライン</th></tr></thead><tbody>{r.burn.map((p:any)=><tr key={p.date}><th>{p.date}</th><td>{p.remaining??'不明'}</td><td>{p.ideal}</td></tr>)}</tbody></table></details></section>
  <div className="grid"><section {...panel('epic')}><h2>epicバーンダウン</h2>{loading('epic')}<label>epic<select disabled={holding} aria-label="epic" value={selection.epic??active?.epic??packet.epic} onChange={e=>choose('epic',e.target.value)}>{packet.epics.map((e:string)=><option key={e}>{e}</option>)}</select><small>このパネルだけに適用</small></label>{scope('epic',`${packet.epic} / 全Iteration`)}{packet.scopes?.epic===0&&<p>このepicのissueは0件です。</p>}{!packet.epicBurn.length&&<p>設定でepicとiterationを選んでください。</p>}<ScopeBurn rows={packet.epicBurn} scope="epic"/><ReportCard report={packet.epicReport} unit={unit} label="epic"/></section>
- <section {...panel('release')}><h2>リリースバーンダウン</h2>{loading('release')}<label>マイルストーン<select disabled={holding} aria-label="マイルストーン" value={selection.milestone??active?.milestone??packet.milestone} onChange={e=>choose('milestone',e.target.value)}>{packet.milestones.map((m:any)=><option key={m.id} value={m.id}>{m.title}</option>)}</select><small>このパネルだけに適用</small></label>{scope('release',`${packet.scopes?.releaseRepo||'指定repo'} / 全Iteration`)}{packet.scopes?.release===0&&<p>このmilestoneのissueは0件です。</p>}{!packet.releaseBurn.length&&<p>設定でマイルストーンのrepoとiterationを選んでください。</p>}<ScopeBurn rows={packet.releaseBurn} scope="リリース"/></section></div>
+ <section {...panel('release')}><h2>リリースバーンダウン</h2>{loading('release')}<label>マイルストーン<select disabled={holding} aria-label="マイルストーン" value={selection.milestone??active?.milestone??packet.milestone} onChange={e=>choose('milestone',e.target.value)}>{packet.milestones.map((m:any)=><option key={m.id} value={m.id}>{m.title}</option>)}</select><small>このパネルだけに適用</small></label>{scope('release',`${packet.scopes?.releaseRepo||'指定repo'} / 全Iteration`)}{packet.scopes?.release===0&&<p>このmilestoneのissueは0件です。</p>}{!packet.releaseBurn.length&&<p>設定でマイルストーンのrepoとiterationを選んでください。</p>}<ScopeBurn rows={packet.releaseBurn} scope="リリース"/><ReportCard report={packet.releaseReport} unit={unit} label="リリース"/></section></div>
 
  <section {...panel('group')}><h2>epic groupバーンダウン</h2>{loading('group')}{!packet.epicGroups?.length?<p>設定でepic groupを作成すると、複数のepicをまとめたバーンダウンとレポートを表示します。</p>:<><label>epic group<select disabled={holding} aria-label="epic group" value={selection.epicGroup??active?.epicGroup??packet.epicGroup} onChange={e=>choose('epicGroup',e.target.value)}>{packet.epicGroups.map((g:string)=><option key={g}>{g}</option>)}</select><small>このパネルだけに適用</small></label>{scope('group',`${packet.epicGroup}（${(packet.groupInfo?.epics||[]).join(' / ')}）`)}{packet.groupInfo?.unknown?.length>0&&<p role="alert">現在のepic選択肢にないepic: {packet.groupInfo.unknown.join(' / ')}（該当issueなし）</p>}{packet.scopes?.group===0&&<p>このgroupのissueは0件です。</p>}<ScopeBurn rows={packet.groupBurn} scope="epic group"/><ReportCard report={packet.groupReport} unit={unit} label="epic group"/></>}</section>
- <section {...panel('velocity')}><h2>ベロシティ</h2>{loading('velocity')}{scope('project','選択repo / 全Iteration比較')}<p>{data.demo?'予定は架空のスナップショットです。':''}予定は各Iteration開始日の17:00（Asia/Tokyo）までの最後の観測値（その時点でIterationに割り当てられていたissue）です。開始日17:00前は「確定前」、その時刻までの観測が無いIterationは推測せず「復元不可」とします。確定した値は保存され再計算しません。</p><Plot kind="bar" rows={r.velocity.map((p:any)=>({...p,'予定':p.planned,'完了':p.value}))} keys={['予定','完了']}/><table><thead><tr><th>Iteration</th><th>予定（開始日17:00）</th><th>完了</th><th>予定の状態</th><th>予定の観測時刻</th></tr></thead><tbody>{r.velocity.map((p:any)=><tr key={p.title+p.end}><th>{p.title}</th><td>{p.planned??(p.plannedStatus==='pending'?'確定前':'復元不可')}</td><td>{p.value??'不明'}</td><td>{p.plannedReason}</td><td>{p.plannedAt?new Date(p.plannedAt*1000).toLocaleString('ja-JP'):'なし'}</td></tr>)}</tbody></table></section>
- <section {...panel('flow')}><h2>累積フロー図</h2>{loading('flow')}{scope('project','選択repo / 全Iteration・全epic')}<p>{data.demo?'架空のStatus履歴を積み上げます。実測履歴ではありません。':'Statusの実測値を積み上げます。同期前・同期の間の変更は不明です。'}</p><div className="segmented" role="group" aria-label="累積フロー図の期間">{FLOW_RANGES.map(o=><button type="button" key={o.key} aria-pressed={flowRange===o.key} onClick={()=>setFlowRange(o.key)}>{o.label}</button>)}</div>{!flowAll.length&&<p>Statusの観測データがありません。</p>}{flowAll.length>0&&!flow.length&&<p>この期間の観測はありません。</p>}{flowRange!=='all'&&<p className="scope">最新の観測から{flowRange}日前までを表示（観測 {flow.length}/{flowAll.length}点）。</p>}<Plot kind="area" rows={flow} keys={flowKeys} x="時刻"/></section></div>}
+ <section {...panel('velocity')}><h2>ベロシティ</h2>{loading('velocity')}{scope('project','選択repo / 全Iteration比較')}<p>{data.demo?'予定は架空のスナップショットです。':''}予定は各Iteration開始日の17:00（Asia/Tokyo）までの最後の観測値（その時点でIterationに割り当てられていたissue）です。開始日17:00前は「確定前」、その時刻までの観測が無いIterationは推測せず「復元不可」とします。確定した値は保存され再計算しません。</p><Plot kind="bar" rows={r.velocity.map((p:any)=>({...p,'予定':p.planned,'完了':p.value}))} keys={['予定','完了']}/><table><thead><tr><th>Iteration</th><th>予定（開始日17:00）</th><th>完了</th><th>予定の状態</th><th>予定の観測時刻</th></tr></thead><tbody>{r.velocity.map((p:any)=><tr key={p.title+p.end}><th>{p.title}</th><td>{p.planned??(p.plannedStatus==='pending'?'確定前':'復元不可')}</td><td>{p.value??'不明'}</td><td>{p.plannedReason}</td><td>{p.plannedAt?new Date(p.plannedAt*1000).toLocaleString('ja-JP'):'なし'}</td></tr>)}</tbody></table></section></div>}
  </main>
 }

@@ -26,17 +26,17 @@ test('manifest entry builds, imports and renders inside the API provider',async(
  expect(await page.evaluate(()=>typeof (globalThis as any).process)).toBe('undefined')
  expect(errors).toEqual([])
 })
-test('logical demo dashboard renders all five charts and labels synthetic history',async({page})=>{
+test('logical demo dashboard renders the charts and labels synthetic data',async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
  await page.goto('/')
  await expect(page.getByRole('heading',{name:'バーンダウン',exact:true})).toBeVisible()
  await expect(page.getByRole('heading',{name:'epicバーンダウン'})).toBeVisible()
  await expect(page.getByRole('heading',{name:'リリースバーンダウン'})).toBeVisible()
  await expect(page.getByRole('heading',{name:'ベロシティ',exact:true})).toBeVisible()
- await expect(page.getByRole('heading',{name:'累積フロー図'})).toBeVisible()
+ await expect(page.getByRole('heading',{name:'累積フロー図'})).toHaveCount(0)
+ await expect(page.getByRole('heading',{name:'リリースレポート（全体・完了・完了予測）'})).toBeVisible()
  await expect(page.locator('.recharts-wrapper')).toHaveCount(8)
  await expect(page.getByText('データと履歴の範囲')).toHaveCount(0)
- await expect(page.getByText('架空のStatus履歴を積み上げます。実測履歴ではありません。')).toBeVisible()
  await page.screenshot({path:'../evidence/projects-dashboard.png'})
  await page.getByRole('button',{name:'設定',exact:true}).click()
  await expect(page.getByRole('heading',{name:'project設定'})).toBeVisible()
@@ -83,14 +83,13 @@ test('all five library graphs render observed fixture data',async({page})=>{
  packet.releaseBurn=packet.epicBurn
  packet.milestones=[{id:'test-milestone',title:'Fixture release'}]
  packet.milestone='test-milestone'
- packet.flow=[{at:'2026-12-24T00:00:00Z',values:{Todo:3,Done:1}},{at:'2026-12-25T00:00:00Z',values:{Todo:2,Done:2}}]
  const config={id:'fixture',name:'試験データ',statusField:'SINGLE_SELECT:Status',iterationField:'ITERATION:Sprint'}
  await page.route('**/api/projects',route=>route.fulfill({json:{projects:[config]}}))
  await page.route('**/api/project-report?**',route=>route.fulfill({json:packet}))
  await page.goto('/')
  await expect(page.locator('.recharts-wrapper')).toHaveCount(8)
- await page.getByRole('heading',{name:'累積フロー図'}).scrollIntoViewIfNeeded()
- await page.screenshot({path:'../evidence/projects-flow-fixture.png'})
+ await page.getByRole('heading',{name:'リリースレポート（全体・完了・完了予測）'}).scrollIntoViewIfNeeded()
+ await page.screenshot({path:'../evidence/projects-release-report-fixture.png'})
  await page.setViewportSize({width:390,height:844})
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true)
 })
@@ -155,9 +154,8 @@ test('demo count and Number show fixed values, weekend, choices and five graphs'
  await page.getByRole('combobox',{name:'epic',exact:true}).selectOption('新規登録')
  await page.getByRole('combobox',{name:'マイルストーン',exact:true}).selectOption('demo-m1')
  await expect(page.getByRole('combobox',{name:'マイルストーン',exact:true})).toHaveValue('demo-m1')
- await page.getByRole('heading',{name:'累積フロー図'}).scrollIntoViewIfNeeded()
- await expect(page.locator('[data-panel=flow] .recharts-area')).toHaveCount(3)
- await page.screenshot({path:join(process.env.KIROCREW_SCRATCH||'../evidence','demo-project-flow.png')})
+ await page.getByRole('heading',{name:'ベロシティ',exact:true}).scrollIntoViewIfNeeded()
+ await page.screenshot({path:join(process.env.KIROCREW_SCRATCH||'../evidence','demo-project-velocity.png')})
  await page.getByRole('combobox',{name:'バーンのIteration'}).selectOption('demo-i6')
  await expect(page.locator('.recharts-wrapper')).toHaveCount(8)
  await page.setViewportSize({width:390,height:844})

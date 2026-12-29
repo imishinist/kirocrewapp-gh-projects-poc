@@ -44,7 +44,7 @@ print(json.dumps(dict(data=d,**charts(d,s,[],'2026-12-28'))))
    for(let n=0;n<3;n++){
     await expect(card.getByRole('row').filter({has:page.getByRole('rowheader',{name:`I${n+1}`,exact:true})}).getByRole('cell')).toHaveText([`${data.releaseBurn[n].start}〜${data.releaseBurn[n].through}`,...expected[n].map(String)])
    }
-   await expect(card.getByRole('row').filter({has:page.getByRole('rowheader',{name:'Future',exact:true})}).getByRole('cell')).toHaveText(['2027-01-04〜2027-01-10',...Array(5).fill('不明')])
+   await expect(card.getByRole('rowheader',{name:'Future',exact:true})).toHaveCount(0) // iterations after the current one are not drawn
    await card.getByText(`${name}の数値（再構成）`,{exact:true}).click()
   }
   await expect(release.getByText('過去のmilestone割当・数値変更は不明です。',{exact:false})).toBeVisible()
@@ -78,10 +78,10 @@ test('40 issue demo shows additions and consumption in both releases, count and 
    const expected=numeric?(milestone==='demo-m1'?[[31,23,-31,28],[31,31,-62,28],[11,31,-73,8],[0,8,-73,0],[0,0,-73,0]]:[[0,0,0,0],[0,0,0,0],[20,0,-20,20],[31,18,-51,33],[11,23,-62,21]]):(milestone==='demo-m1'?[[8,7,-8,7],[8,8,-16,7],[2,8,-18,1],[0,1,-18,0],[0,0,-18,0]]:[[0,0,0,0],[0,0,0,0],[6,0,-6,6],[8,6,-14,8],[2,5,-16,5]])
    await release.getByText('リリースの数値（再構成）',{exact:true}).click()
    for(let n=0;n<5;n++){
-    const cells=release.locator('tbody tr').nth(n).getByRole('cell')
+    const cells=release.locator('details tbody tr').nth(n).getByRole('cell')
     for(const [index,value] of [[1,expected[n][0]],[2,expected[n][1]],[3,expected[n][2]],[5,expected[n][3]]]) await expect(cells.nth(index)).toHaveText(String(value))
    }
-   await expect(release.locator('tbody tr').last().getByRole('cell').last()).toHaveText('不明')
+   await expect(release.locator('details tbody tr')).toHaveCount(5)
    await release.getByText('リリースの数値（再構成）',{exact:true}).click()
    await expect(release.locator('.recharts-bar-rectangle path[fill="#0284c7"]')).not.toHaveCount(0)
    await expect(release.locator('.recharts-bar-rectangle path[fill="#6ee7b7"]')).not.toHaveCount(0)

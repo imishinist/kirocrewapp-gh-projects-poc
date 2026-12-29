@@ -149,6 +149,10 @@ def charts(data, selection, observations, now=None, plan_store=None, project_key
     field = next((f for f in data['fields'] if f['id'] == selection.get('iterationField')), {})
     config = field.get('configuration') or {}
     iterations = sorted(config.get('iterations', []) + config.get('completedIterations', []), key=lambda i: i['startDate'])
+    # Cross-iteration charts stop at the current iteration. Iterations that start after today are
+    # dropped, so the current one (start <= today <= last day) is the last one drawn. With no current
+    # iteration (a gap, or all past) the latest started one ends the chart; all future gives nothing.
+    shown = [i for i in iterations if day(i['startDate']) <= today]
     current = next((i['id'] for i in iterations if day(i['startDate']) <= today < day(i['startDate']) + timedelta(days=i['duration'])), '')
     selection = dict(selection, timezone=tz, iteration=selection.get('iteration') or current)
     selection['repos'] = [r.removeprefix('https://github.com/').rstrip('/') for r in selection.get('repos', [])]
@@ -172,34 +176,21 @@ def charts(data, selection, observations, now=None, plan_store=None, project_key
     milestone = selection.get('milestone') or next(iter(milestones), '')
 
     # Planned = iteration contents at 17:00 JST on its start day; see backend/planned.py.
-    for row, it in zip(result['velocity'], iterations):
+    result['velocity'] = result['velocity'][:len(shown)]
+    for row, it in zip(result['velocity'], shown):
         row.update(planned_row(it, observations, now_dt, tz, iteration_field, numeric, selection['repos'], plan_store, project_key))
-    flow = []
-    flow_excluded_numeric = 0
-    for observation in observations:
-        if not selection.get('statusField') or selection['statusField'] not in observation.get('fields', []):
-            continue
-        if numeric and numeric not in observation.get('fields', []):
-            flow_excluded_numeric += 1
-            continue
-        counts = {}
-        for issue in observation['issues']:
-            if selection['repos'] and issue.get('repo') not in selection['repos']:
-                continue
-            status = issue['fields'].get(selection.get('statusField')) or '未設定'
-            counts[status] = counts.get(status, 0) + weight(issue, numeric)
-        flow.append(dict(at=datetime.fromtimestamp(observation['at'], timezone.utc).isoformat(), values=counts))
     epic_issues = [i for i in issues if (i['fields'].get(enum) or '未設定') == epic] if enum else []
     release_issues = [i for i in data.get('milestoneIssues', data['issues']) if (i.get('milestone') or {}).get('id') == milestone and i['repo'] == milestone_repo]
     current_issues = [i for i in issues if i['fields'].get(iteration_field) == selection['iteration']] if selection['iteration'] else []
     unit = next((f['name'] for f in data['fields'] if f['id'] == numeric), 'issue件数')
     return dict(report=result, currentIteration=selection['iteration'], epics=epics, epic=epic, milestones=list(milestones.values()), milestone=milestone,
                 scopes=dict(unit=unit, project=len(issues), iteration=len(current_issues) if selection['iteration'] else None, epic=len(epic_issues), group=len(group_issues), release=len(release_issues), releaseRepo=milestone_repo),
-                epicBurn=burndown_series(epic_issues, iterations, today, tz, numeric) if enum else [],
+                epicBurn=burndown_series(epic_issues, shown, today, tz, numeric) if enum else [],
                 epicReport=scope_report(epic_issues, today, tz, numeric) if enum else None,
+                releaseReport=scope_report(release_issues, today, tz, numeric) if milestone else None,
                 epicGroups=group_names, epicGroup=group_name,
-                groupBurn=burndown_series(group_issues, iterations, today, tz, numeric) if group else [],
+                groupBurn=burndown_series(group_issues, shown, today, tz, numeric) if group else [],
                 groupReport=scope_report(group_issues, today, tz, numeric) if group else None,
                 groupInfo=dict(epics=group['epics'], unknown=[e for e in group['epics'] if e not in known_epics]) if group else None,
-                releaseBurn=burndown_series(release_issues, iterations, today, tz, numeric) if milestone else [], flow=flow, flowExcludedNumeric=flow_excluded_numeric,
-                evidence='バーンは現在の割当・数値による再構成。予定は開始日観測の参考値で、計画確定値ではありません。Statusは同期時の実測のみ。観測前・観測間は不明。リリースは指定repoの現在のmilestone所属・Numberで全体を再構成。過去のmilestone割当・Number変更は不明。数値未取得のissueがある期間は不明。'+(f' CFDのNumber未観測: {flow_excluded_numeric}点は不明として除外。' if flow_excluded_numeric else ''))
+                releaseBurn=burndown_series(release_issues, shown, today, tz, numeric) if milestone else [],
+                evidence='バーンは現在の割当・数値による再構成。予定は開始日観測の参考値で、計画確定値ではありません。リリースは指定repoの現在のmilestone所属・Numberで全体を再構成。過去のmilestone割当・Number変更は不明。数値未取得のissueがある期間は不明。')

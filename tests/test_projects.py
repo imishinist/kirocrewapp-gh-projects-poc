@@ -27,10 +27,9 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(len(result['fields']), len(self.merged['fields']))
         self.assertEqual(result['issues'], self.merged['issues'])
 
-    def test_unknown_plans_and_flow_not_invented(self):
+    def test_unknown_plans_not_invented(self):
         result = charts(self.merged, self.selection, [], '2026-12-25')
         self.assertTrue(result['currentIteration'])
-        self.assertEqual(result['flow'], [])
         self.assertTrue(all(v['planned'] is None for v in result['report']['velocity']))
         self.assertTrue(result['epicBurn'])
         self.assertTrue(all(r['source'] == 'reconstructed' for r in result['epicBurn']))
@@ -41,8 +40,6 @@ class ProjectTests(unittest.TestCase):
         stamp = datetime.fromisoformat(it['startDate']).replace(tzinfo=timezone.utc).timestamp()
         obs = [dict(at=stamp, issues=self.merged['issues'], fields=[self.selection['iterationField'], self.selection['statusField']])]
         result = charts(self.merged, self.selection, obs, '2026-12-25')
-        self.assertEqual(len(result['flow']), 1)
-        self.assertEqual(sum(result['flow'][0]['values'].values()), len(self.merged['issues']))
         row = next(v for v in result['report']['velocity'] if v['title'] == it['title'])
         self.assertEqual(row['plannedAt'], stamp)
         self.assertIsNotNone(row['planned'])
@@ -55,18 +52,21 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual({m['id'] for m in result['milestones']}, {i['milestone']['id'] for i in self.merged['issues'] if i.get('milestone') and i['repo']==issue['repo']})
         self.assertEqual(self.merged, merge_projects([self.data]))
 
-    def test_flow_excludes_unobserved_number_not_issue_unset_values(self):
-        numeric='NUMBER:ストーリーポイント'
-        status=self.selection['statusField']
-        issue=dict(id='one',repo='demo/api',state='OPEN',fields={status:'Todo'})
-        observations=[dict(at=1,fields=[status],issues=[issue]),dict(at=2,fields=[status,numeric],issues=[issue])]
-        result=charts(self.merged,dict(self.selection,numeric=numeric),observations,'2026-12-25')
-        self.assertEqual(len(result['flow']),1)
-        self.assertEqual(result['flow'][0]['values'],{'Todo':0})
-        self.assertEqual(result['flowExcludedNumeric'],1)
-        self.assertIn('Number未観測',result['evidence'])
-        count_result=charts(self.merged,self.selection,observations,'2026-12-25')
-        self.assertEqual([p['values'] for p in count_result['flow']],[{'Todo':1},{'Todo':1}])
+    def test_charts_stop_at_current_iteration(self):
+        # iterations start 11-30, 12-14 (last day 12-27) and 12-28.
+        def titles(now):
+            r = charts(self.merged, dict(self.selection, enum='SINGLE_SELECT:チェックポイント'), [], now)
+            return [v['title'] for v in r['report']['velocity']], [v['title'] for v in r['epicBurn']], r['report']['velocity']
+        it = self.merged['fields'][0]['configuration']['iterations']
+        names = [i['title'] for i in sorted(it, key=lambda i: i['startDate'])]
+        for now, count in (('2026-12-13', 1), ('2026-12-14', 2), ('2026-12-27', 2), ('2026-12-28', 3), ('2027-03-01', 3), ('2020-01-01', 0)):
+            with self.subTest(now=now):
+                velocity, burn, _ = titles(now)
+                self.assertEqual(velocity, names[:count])
+                self.assertEqual(burn, names[:count])
+        # the day the current iteration starts, before 17:00 JST its plan is still pending
+        _, _, rows = titles('2026-12-28T10:00:00+09:00')
+        self.assertEqual(rows[-1]['plannedStatus'], 'pending')
 
     def test_additive_migration_and_restart(self):
         with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
