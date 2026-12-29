@@ -5,12 +5,30 @@ import threading
 from pathlib import Path
 
 
+class Syncing(Exception):
+    """A background sync is running and no usable cached value exists yet."""
+    def __init__(self, key, started_at):
+        super().__init__(key)
+        self.key = key
+        self.started_at = started_at
+
+
+class Job:
+    def __init__(self):
+        self.started_at = time.time()
+        self.done = threading.Event()
+        self.result = None
+        self.error = None
+
+
 class Store:
     def __init__(self, path):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).parent.chmod(0o700)
         self.path = str(path)
         self.sync_lock = threading.Lock()
+        self.jobs_lock = threading.Lock()
+        self.jobs = {}
         self.retry_after = {}
         self.failures = {}
         with self.connect() as db:
@@ -41,6 +59,43 @@ class Store:
         # Keep health requests responsive while coalescing expensive syncs.
         with self.sync_lock:
             return self._sync(key, load, ttl)
+
+    def sync_async(self, key, load, ttl=300, wait=8):
+        """Run an expired sync in a background thread (one per key), wait up to `wait` seconds.
+
+        Finished in time: the fresh packet. Otherwise an expired cache is returned
+        stale (ttl>0) or Syncing is raised (no cache, or an explicit refresh with ttl=0).
+        A failed background sync raises its error to the request that waited for it,
+        and later requests see it through the retry_after logic of _sync.
+        Each call uses its own sqlite connection, so threads share no connection.
+        """
+        cached = self.cached(key)
+        if cached and ttl > 0 and time.time() - cached[0] < ttl:
+            return dict(data=cached[1], syncedAt=cached[0], stale=False)
+        with self.jobs_lock:
+            job = self.jobs.get(key)
+            if job is None:
+                if self.retry_after.get(key, 0) > time.time():
+                    return self._sync(key, load, ttl)  # cheap: returns stale or raises the saved failure
+                job = self.jobs[key] = Job()
+                threading.Thread(target=self._run, args=(key, load, ttl, job), daemon=True).start()
+        if job.done.wait(wait):
+            if job.error:
+                raise job.error
+            return job.result
+        if cached and ttl > 0:
+            return dict(data=cached[1], syncedAt=cached[0], stale=True, refreshing=True, warning='最新データを同期中です。前回データを表示しています。')
+        raise Syncing(key, job.started_at)
+
+    def _run(self, key, load, ttl, job):
+        try:
+            job.result = self._sync(key, load, ttl)
+        except BaseException as exc:
+            job.error = exc
+        finally:
+            with self.jobs_lock:
+                self.jobs.pop(key, None)
+            job.done.set()
 
     def _sync(self, key, load, ttl):
         cached = self.cached(key)

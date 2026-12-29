@@ -120,6 +120,61 @@ class ApiTests(unittest.TestCase):
                 self.assertEqual(fetch.call_count,3)
                 self.assertEqual(server.STORE.projects(),[saved,moved])
 
+    def test_slow_sync_returns_202_then_200_without_duplicate_start(self):
+        import time
+        from urllib.parse import urlencode
+        data = json.loads((server.ROOT/'fixtures/demo-project.json').read_text())['data']
+        release, started = threading.Event(), []
+        def slow(_id):
+            started.append(1)
+            release.wait(10)
+            return data
+        with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
+            store = Store(Path(folder)/'test.db')
+            store.save_project(dict(id='p',name='Test',sources=[dict(owner='owner',kind='user',number=1)]))
+            url = self.url+'/api/project-report?'+urlencode({'id':'p'})
+            with patch.object(server,'authorized',return_value=True), patch.object(server,'DEMO',False), patch.object(server,'STORE',store), patch.object(server,'SYNC_WAIT',0.05), patch.object(server,'resolve',return_value='x'), patch.object(server,'merge_projects',side_effect=lambda parts:parts[0]), patch.object(server,'fetch_project',side_effect=slow):
+                for _ in range(3):
+                    with urlopen(url) as pending:
+                        self.assertEqual(pending.status,202)
+                        body = json.load(pending)
+                    self.assertTrue(body['syncing'])
+                    self.assertIn('startedAt',body)
+                self.assertEqual(len(started),1)  # one background sync for the key
+                release.set()
+                for _ in range(100):
+                    if not store.jobs: break
+                    time.sleep(0.05)
+                done = json.load(urlopen(url))
+                self.assertIn('epicBurn',done)
+                self.assertEqual(len(started),1)  # served from cache
+
+    def test_expired_cache_is_returned_stale_while_resync_runs(self):
+        release = threading.Event()
+        with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
+            store = Store(Path(folder)/'test.db')
+            store.sync('k',lambda:{'v':1})
+            def load():
+                release.wait(10)
+                return {'v':2}
+            expired = store.cached('k')[0]
+            with store.connect() as db:
+                db.execute('UPDATE cache SET at=? WHERE key=?',(expired-1000,'k'))
+            stale = store.sync_async('k',load,wait=0.05)
+            self.assertTrue(stale['stale'])
+            self.assertEqual(stale['data'],{'v':1})
+            release.set()
+            self.assertEqual(store.sync_async('k',load,wait=5)['data']['v'],2)
+
+    def test_validation_reason_only_for_our_own_messages(self):
+        with patch.object(server,'authorized',return_value=True):
+            with self.assertRaises(HTTPError) as own:
+                urlopen(Request(self.url+'/api/goals',data=json.dumps(dict(project='p',field='f',checkpoint='c',month='2026-13',amount=1)).encode()))
+            self.assertIn('月が不正です。',json.load(own.exception)['error'])
+            with self.assertRaises(HTTPError) as raw:
+                urlopen(Request(self.url+'/api/goals',data=json.dumps(dict(project='p',field='f',checkpoint='c',month='2026-01')).encode()))
+            self.assertEqual(json.load(raw.exception)['error'],'入力を確認してください。')
+
     def test_public_demo_never_exposes_private_receipt(self):
         with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
             with patch.object(server,'DEMO',True), patch.object(server,'STORE',Store(Path(folder)/'test.db')), patch.object(server,'fetch_project') as fetch:

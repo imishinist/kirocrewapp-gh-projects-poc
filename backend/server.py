@@ -12,12 +12,13 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.github import GitHubError, fetch_project, resolve, fetch_repository_milestones
 from backend.metrics import report
-from backend.store import Store
+from backend.store import Store, Syncing
 from backend.projects import validate, merge_projects, charts
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = '--demo' in sys.argv
 STORE = None
+SYNC_WAIT = 8  # seconds a request waits for a sync; the gateway proxy times out at 30s
 
 
 def project_template():
@@ -110,7 +111,7 @@ class Handler(BaseHTTPRequestHandler):
                         for source in value['sources']:
                             parts.append(fetch_project(resolve(source['owner'], source['number'], source['kind'])))
                         return merge_projects(parts)
-                    packet = STORE.sync(key, load_logical, ttl=0 if q.get('refresh') == '1' else 300)
+                    packet = STORE.sync_async(key, load_logical, ttl=0 if q.get('refresh') == '1' else 300, wait=SYNC_WAIT)
                     data = packet['data']
                     observations = STORE.observations(key)
                 if path == '/catalog':
@@ -118,7 +119,7 @@ class Handler(BaseHTTPRequestHandler):
                 selection = dict(value, **json.loads(q.get('selection', '{}')))
                 if value.get('milestoneRepo') and not demo:
                     repo = value['milestoneRepo'].removeprefix('https://github.com/').rstrip('/')
-                    milestone_packet = STORE.sync('repo-milestones:'+repo, lambda:fetch_repository_milestones(repo), ttl=0 if q.get('refresh') == '1' else 300)
+                    milestone_packet = STORE.sync_async('repo-milestones:'+repo, lambda:fetch_repository_milestones(repo), ttl=0 if q.get('refresh') == '1' else 300, wait=SYNC_WAIT)
                     known = {i['id']:i for i in data['issues']}
                     data = dict(data, milestoneCatalog=milestone_packet['data']['milestones'], milestoneIssues=[known.get(i['id'], i) for i in milestone_packet['data']['issues']])
                     packet = dict(packet, data=data)
@@ -141,7 +142,7 @@ class Handler(BaseHTTPRequestHandler):
                     key = f'{kind}:{owner}:{number}'
                     def load():
                         return fetch_project(resolve(owner,number,kind))
-                    packet = STORE.sync(key, load)
+                    packet = STORE.sync_async(key, load, wait=SYNC_WAIT)
                     data, now = packet['data'], None
                 goals = STORE.goals(key, selection.get('enum',''))
                 if data.get('demo') and selection.get('enum') == 'checkpoint':
@@ -162,8 +163,12 @@ class Handler(BaseHTTPRequestHandler):
                 STORE.save_goal(v['project'],v['field'],v['checkpoint'],v['month'],v['amount'])
                 return self.send(200, {'saved':True})
             return self.send(404, {'error':'見つかりません。'})
+        except Syncing as exc:
+            return self.send(202, {'syncing':True, 'key':exc.key, 'startedAt':exc.started_at})
         except (ValueError, KeyError, TypeError) as exc:
-            return self.send(400, {'error': '入力を確認してください。'})
+            # Only our own one-sentence Japanese messages are shown; raw exception text never is.
+            reason = str(exc) if type(exc) is ValueError and re.fullmatch(r'[぀-ヿ一-鿿A-Za-z0-9]{1,60}。', str(exc)) else ''
+            return self.send(400, {'error': '入力を確認してください。' + reason})
         except GitHubError as exc:
             return self.send(502, {'error':str(exc), 'code':exc.code})
         except Exception:

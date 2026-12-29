@@ -1,5 +1,6 @@
 import React, {useState,useEffect,useRef} from 'react'
 import Projects from './Projects'
+import {getSynced} from './sync'
 type Api={get(path:string):Promise<any>;post(path:string,body:unknown):Promise<any>}
 type Field={id:string;name:string;dataType:string;configuration?:{iterations:any[];completedIterations:any[]}}
 const fmt=(v:any)=>v===null||v===undefined?'予測不可':String(v)
@@ -15,7 +16,7 @@ function LegacyApp({api,base,preview=false}:{api:Api;base:string;preview?:boolea
  const [packet,setPacket]=useState<any>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[tab,setTab]=useState('概要')
  const [goal,setGoal]=useState({checkpoint:'',month:'2027-01',amount:0}),[saved,setSaved]=useState('')
  const request=useRef(0)
- const load=async()=>{const id=++request.current;setBusy(true);setError('');try{const p=await api.get(`${base}/report?${new URLSearchParams({...source,demo:String(source.demo),selection:JSON.stringify(selection)})}`);if(id===request.current)setPacket(p)}catch(e){if(id===request.current)setError(String(e))}finally{if(id===request.current)setBusy(false)}}
+ const load=async()=>{const id=++request.current;setBusy(true);setError('');try{const p=await getSynced(u=>api.get(u),`${base}/report?${new URLSearchParams({...source,demo:String(source.demo),selection:JSON.stringify(selection)})}`,{alive:()=>id===request.current});if(id===request.current)setPacket(p)}catch(e){if(id===request.current)setError(String(e))}finally{if(id===request.current)setBusy(false)}}
  useEffect(()=>{load();return()=>{request.current++}},[source,selection])
  const fields:Field[]=packet?.data.fields||[],r=packet?.report
  const change=(key:string,value:any)=>setSelection(s=>({...s,[key]:value,...(key==='iterationField'?{iteration:''}:{})}))
