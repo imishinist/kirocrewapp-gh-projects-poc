@@ -1,0 +1,546 @@
+{
+  "id": "demo",
+  "title": "開発チーム / 公開デモ",
+  "url": "",
+  "demo": true,
+  "omitted": 0,
+  "demoGoals": [
+    {"checkpoint":"バリデーション","month":"2027-01","amount":4},
+    {"checkpoint":"新規登録","month":"2026-12","amount":4},
+    {"checkpoint":"更新","month":"2027-01","amount":5}
+  ],
+  "fields": [
+    {
+      "id": "sprint",
+      "name": "Sprint",
+      "dataType": "ITERATION",
+      "configuration": {
+        "iterations": [
+          {
+            "id": "dec2",
+            "title": "12月 後半",
+            "startDate": "2026-12-14",
+            "duration": 14
+          },
+          {
+            "id": "empty",
+            "title": "次回（issueなし）",
+            "startDate": "2026-12-28",
+            "duration": 14
+          }
+        ],
+        "completedIterations": [
+          {
+            "id": "dec1",
+            "title": "12月 前半",
+            "startDate": "2026-11-30",
+            "duration": 14
+          }
+        ]
+      }
+    },
+    {
+      "id": "points",
+      "name": "ストーリーポイント",
+      "dataType": "NUMBER"
+    },
+    {
+      "id": "checkpoint",
+      "name": "チェックポイント",
+      "dataType": "SINGLE_SELECT",
+      "options": [
+        {
+          "id": "a",
+          "name": "バリデーション"
+        },
+        {
+          "id": "b",
+          "name": "新規登録"
+        },
+        {
+          "id": "c",
+          "name": "更新"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "demo-1",
+      "number": 1,
+      "repo": "demo/api",
+      "title": "登録フロー 1",
+      "url": "",
+      "state": "CLOSED",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": "2026-12-03T02:00:00Z",
+      "fields": {
+        "sprint": "dec1",
+        "points": 2,
+        "checkpoint": "新規登録"
+      },
+      "events": [
+        {
+          "at": "2026-12-03T02:00:00Z",
+          "closed": true
+        }
+      ],
+      "milestone": {
+        "id": "m-demo/api",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-2",
+      "number": 1,
+      "repo": "demo/web",
+      "title": "更新画面 2",
+      "url": "",
+      "state": "CLOSED",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": "2026-12-05T02:00:00Z",
+      "fields": {
+        "sprint": "dec1",
+        "points": 3,
+        "checkpoint": "更新"
+      },
+      "events": [
+        {
+          "at": "2026-12-05T02:00:00Z",
+          "closed": true
+        }
+      ],
+      "milestone": {
+        "id": "m-demo/web",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-3",
+      "number": 2,
+      "repo": "demo/api",
+      "title": "入力検証 3",
+      "url": "",
+      "state": "CLOSED",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": "2026-12-07T02:00:00Z",
+      "fields": {
+        "sprint": "dec1",
+        "points": 1,
+        "checkpoint": "バリデーション"
+      },
+      "events": [
+        {
+          "at": "2026-12-07T02:00:00Z",
+          "closed": true
+        }
+      ],
+      "milestone": {
+        "id": "m-demo/api",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-4",
+      "number": 2,
+      "repo": "demo/web",
+      "title": "登録フロー 4",
+      "url": "",
+      "state": "CLOSED",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": "2026-12-09T02:00:00Z",
+      "fields": {
+        "sprint": "dec1",
+        "points": 2,
+        "checkpoint": "新規登録"
+      },
+      "events": [
+        {
+          "at": "2026-12-09T02:00:00Z",
+          "closed": true
+        }
+      ],
+      "milestone": {
+        "id": "m-demo/web",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-5",
+      "number": 3,
+      "repo": "demo/api",
+      "title": "更新画面 5",
+      "url": "",
+      "state": "CLOSED",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": "2026-12-11T02:00:00Z",
+      "fields": {
+        "sprint": "dec1",
+        "points": 0,
+        "checkpoint": "更新"
+      },
+      "events": [
+        {
+          "at": "2026-12-11T02:00:00Z",
+          "closed": true
+        }
+      ],
+      "milestone": {
+        "id": "m-demo/api",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-6",
+      "number": 3,
+      "repo": "demo/web",
+      "title": "入力検証 6",
+      "url": "",
+      "state": "CLOSED",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": "2026-12-13T02:00:00Z",
+      "fields": {
+        "sprint": "dec2",
+        "points": 1,
+        "checkpoint": "バリデーション"
+      },
+      "events": [
+        {
+          "at": "2026-12-13T02:00:00Z",
+          "closed": true
+        }
+      ],
+      "milestone": {
+        "id": "m-demo/web",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-7",
+      "number": 4,
+      "repo": "demo/api",
+      "title": "登録フロー 7",
+      "url": "",
+      "state": "CLOSED",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": "2026-12-15T02:00:00Z",
+      "fields": {
+        "sprint": "dec2",
+        "points": 2,
+        "checkpoint": "新規登録"
+      },
+      "events": [
+        {
+          "at": "2026-12-15T02:00:00Z",
+          "closed": true
+        }
+      ],
+      "milestone": {
+        "id": "m-demo/api",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-8",
+      "number": 4,
+      "repo": "demo/web",
+      "title": "更新画面 8",
+      "url": "",
+      "state": "CLOSED",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": "2026-12-17T02:00:00Z",
+      "fields": {
+        "sprint": "dec2",
+        "points": 3,
+        "checkpoint": "更新"
+      },
+      "events": [
+        {
+          "at": "2026-12-17T02:00:00Z",
+          "closed": true
+        }
+      ],
+      "milestone": {
+        "id": "m-demo/web",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-9",
+      "number": 5,
+      "repo": "demo/api",
+      "title": "入力検証 9",
+      "url": "",
+      "state": "CLOSED",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": "2026-12-19T02:00:00Z",
+      "fields": {
+        "sprint": "dec2",
+        "points": 1,
+        "checkpoint": "バリデーション"
+      },
+      "events": [
+        {
+          "at": "2026-12-19T02:00:00Z",
+          "closed": true
+        }
+      ],
+      "milestone": {
+        "id": "m-demo/api",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-10",
+      "number": 5,
+      "repo": "demo/web",
+      "title": "登録フロー 10",
+      "url": "",
+      "state": "CLOSED",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": "2026-12-21T02:00:00Z",
+      "fields": {
+        "sprint": "dec2",
+        "points": 0,
+        "checkpoint": "新規登録"
+      },
+      "events": [
+        {
+          "at": "2026-12-21T02:00:00Z",
+          "closed": true
+        }
+      ],
+      "milestone": {
+        "id": "m-demo/web",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-11",
+      "number": 6,
+      "repo": "demo/api",
+      "title": "更新画面 11",
+      "url": "",
+      "state": "CLOSED",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": "2026-12-23T02:00:00Z",
+      "fields": {
+        "sprint": "dec2",
+        "points": 3,
+        "checkpoint": "更新"
+      },
+      "events": [
+        {
+          "at": "2026-12-23T02:00:00Z",
+          "closed": true
+        }
+      ],
+      "milestone": {
+        "id": "m-demo/api",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-12",
+      "number": 6,
+      "repo": "demo/web",
+      "title": "入力検証 12",
+      "url": "",
+      "state": "OPEN",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": null,
+      "fields": {
+        "sprint": "dec2",
+        "points": 1,
+        "checkpoint": "バリデーション"
+      },
+      "events": [
+        {
+          "at": "2026-12-15T01:00:00Z",
+          "closed": true
+        },
+        {
+          "at": "2026-12-16T03:00:00Z",
+          "closed": false
+        }
+      ],
+      "milestone": {
+        "id": "m-demo/web",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-13",
+      "number": 7,
+      "repo": "demo/api",
+      "title": "登録フロー 13",
+      "url": "",
+      "state": "OPEN",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": null,
+      "fields": {
+        "sprint": "dec2",
+        "points": 2,
+        "checkpoint": "新規登録"
+      },
+      "events": [],
+      "milestone": {
+        "id": "m-demo/api",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-14",
+      "number": 7,
+      "repo": "demo/web",
+      "title": "更新画面 14",
+      "url": "",
+      "state": "OPEN",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": null,
+      "fields": {
+        "sprint": "dec2",
+        "points": 3,
+        "checkpoint": "更新"
+      },
+      "events": [],
+      "milestone": {
+        "id": "m-demo/web",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-15",
+      "number": 8,
+      "repo": "demo/api",
+      "title": "入力検証 15",
+      "url": "",
+      "state": "OPEN",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": null,
+      "fields": {
+        "sprint": "dec2",
+        "points": 0,
+        "checkpoint": "バリデーション"
+      },
+      "events": [],
+      "milestone": {
+        "id": "m-demo/api",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-16",
+      "number": 8,
+      "repo": "demo/web",
+      "title": "登録フロー 16",
+      "url": "",
+      "state": "OPEN",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": null,
+      "fields": {
+        "sprint": "dec2",
+        "points": 2,
+        "checkpoint": "新規登録"
+      },
+      "events": [],
+      "milestone": {
+        "id": "m-demo/web",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-17",
+      "number": 9,
+      "repo": "demo/api",
+      "title": "更新画面 17",
+      "url": "",
+      "state": "OPEN",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": null,
+      "fields": {
+        "sprint": "dec2",
+        "points": 3,
+        "checkpoint": "更新"
+      },
+      "events": [],
+      "milestone": {
+        "id": "m-demo/api",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    },
+    {
+      "id": "demo-18",
+      "number": 9,
+      "repo": "demo/web",
+      "title": "入力検証 18",
+      "url": "",
+      "state": "OPEN",
+      "createdAt": "2026-11-25T00:00:00Z",
+      "closedAt": null,
+      "fields": {
+        "sprint": "dec2",
+        "checkpoint": "バリデーション"
+      },
+      "events": [],
+      "milestone": {
+        "id": "m-demo/web",
+        "title": "初回リリース",
+        "dueOn": "2027-01-15T00:00:00Z",
+        "url": "",
+        "state": "OPEN"
+      }
+    }
+  ]
+}

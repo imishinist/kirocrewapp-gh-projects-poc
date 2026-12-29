@@ -2,15 +2,49 @@
 
 仕事向けの日本語Kiro Crew App。複数repoをissue node IDで束ねます。
 
+## 論理projectとダッシュボード
+
+設定画面の左からprojectを作成します。名称とGitHub ProjectsのURLを設定し、
+「フィールドを読取」でiteration・Number・epic・Statusの候補を読み込みます。
+GitHub Projectsは複数指定できます。関連repoのURLも複数保存できます。
+スプリント期間は日数で指定でき、空欄ではGitHubのiteration期間を使います。
+マイルストーンは指定repoの全milestoneを読み取ります（空のものを含む）。
+
+右上でprojectを切り替え、Rechartsの5グラフを表示します。
+iterationバーン・epicバーン・リリースバーン・予定/完了ベロシティ・累積フローです。
+epicとmilestoneの選択、project設定はSQLiteに保存します。
+既存の目標・cache・snapshotは保持し、以前の6指標も「以前の指標」から開けます。
+
+複数Projectsの同名・同種類のfieldを共通化します。
+iterationは名前・開始日・期間が同じ場合だけまとめます。
+同じissueはnode IDで一度だけ数え、field値の競合は設定順の最初を使い警告します。
+Sourcesを変更した場合は別の観測系列になります。以前の観測は削除しません。
+
+**過去の予定とStatusを作りません。** 予定の棒は開始日の最初の観測を参考値とし、
+計画確定値ではありません。観測がない場合は不明です。
+Statusは同期時の観測だけを表示します。観測前・観測間の変更は不明です。
+epic/iterationバーンは現在の割当・数値を使う再構成です。
+リリースは指定repoのmilestone全issueを対象にし、Number未取得があれば不明です。
+自動日次収集は行いません。5分cacheが切れた後の読込で観測を追加します。
+
+要件ごとの実装・試験・未確認は [spec対応記録](docs/spec-implementation.md) を参照してください。
+
 ## できること
 
 1. Iterationフィールド・Iteration・件数/任意Numberを選ぶ、営業日のバーンダウン。
 2. Iterationごとの完了量。期日・完了・残り・総量。
 3. 任意SingleSelectのチェックポイントを縦に並べる月次ロードマップ。
    月内完了件数の目標をSQLiteに保存し、実績・予測・milestoneの期日を表示。
+   目標件数と実績の差を直近スループットで割り、目標の達成見込日も表示。
 4. チェックポイント別の完了率。未設定も表示。
 5. 月別のissue完了数。再開中は除き、最終完了月に一度だけ計上。
 6. repo別milestone予測。Projectにあるmilestoneの全issueが対象。
+
+Iteration選択はバーンと上の4数値だけに適用します。
+ベロシティは選択したフィールドの全Iterationを比較します。
+チェックポイント進捗・月次完了・ロードマップは選択repo内のProject全体です。
+milestone予測は対象repoのmilestone全体です。各パネルと選択欄にも範囲を表示します。
+空のIterationでバーンが0件でも、全体の指標は残ります。
 
 ## Build / テスト
 
@@ -27,7 +61,7 @@ python3 -m unittest discover -s tests -v
 
 `@kirocrew/app-sdk` はホストimportmap提供です。npm installしません。
 React / ReactDOM / JSX runtimeもCrew版ではexternalにします。
-`ui/dist/index.mjs` はビルド済み成果物として配布します。
+`ui/dist/index.mjs` は導入時にビルドします。
 
 ## Crewへローカル導入
 
@@ -69,6 +103,11 @@ Crew上のデモは月次目標の保存を試せますが、GitHubには書き�
 ## 履歴と予測の読み方
 
 - ClosedEvent / ReopenedEventを全ページ取得します。
+- 現在の完了はissueのstateを使用します。CLOSEDなのにeventsが空なら警告します。
+  該当issueの過去バーンとIteration速度は不明、完了月は集計対象外です。
+  closedAtから日時を補ったり、現在完了をOPEN扱いしたりしません。
+  予測の完了母数にも履歴不明のissueは含めません。
+  履歴が欠けるグループは予測不可です。完了済みでも日付を補いません。
 - 過去のIteration割当・ポイント・SingleSelect変更は復元しません。
   バーンとベロシティは**現在のフィールド値での再構成**です。
 - 実データ同期が全て成功した時、フィールドと状態の実測をSQLiteに保存します。
@@ -79,6 +118,8 @@ Crew上のデモは月次目標の保存を試せますが、GitHubには書き�
   同一issueは一度。閉鎖が土日でも母数に含みます。
   2件未満、0件、10年超は予測不可。残0なら本日。
   母数・期間・営業日数を表示します。工数見積や保証ではありません。
+  月次目標も同じペースで推計します。将来月はその月の初日から数えます。
+  目標量の仕事が用意される仮定です。将来のissue追加は予測しません。
 - 未設定Numberは0として扱い、欠落件数を表示。0ポイントと欠落は別です。
 - draft / PR / content読取不可は除外件数を表示します。
 - milestone予測の対象はProjectに登場するmilestone全体です。
@@ -92,7 +133,9 @@ GET `/apps/gh-projects-insights/api/report`:
 POST `/apps/gh-projects-insights/api/goals`: project、field、checkpoint、month、amount。
 
 5分cacheで選択を変えても全取得しません。期限後の最初の要求で再同期。
+issueの先頭100イベントと100フィールド値は一覧と一緒に取得し、残りだけページングします。
 GitHubのrate-limit/接続失敗は自動連打せず、前回の完全なcacheを警告つきで返します。
+同期失敗後は5分の再試行待機を入れ、選択変更によるAPI連打を防ぎます。
 初回失敗は502。GraphQL部分成功は保存しません。SQLite transactionで一括更新。
 同期は要求時のみです。毎日使えば観測が増えますが、自動収集cronはありません。
 大規模Projectでは最初の全取得が遅くなります。差分同期は未実装。

@@ -1,0 +1,2 @@
+import {defineConfig} from '@playwright/test'
+export default defineConfig({testDir:'e2e',workers:1,use:{baseURL:'http://127.0.0.1:15173',viewport:{width:1440,height:1000},...(process.env.CHROME_PATH?{launchOptions:{executablePath:process.env.CHROME_PATH}}:{})},webServer:[{command:'PORT=18891 python3 ../backend/server.py --demo',url:'http://127.0.0.1:18891/health',reuseExistingServer:false},{command:'GPI_API_PORT=18891 npx vite --config vite.preview.config.ts --host 127.0.0.1 --port 15173 --strictPort',url:'http://127.0.0.1:15173',reuseExistingServer:false}]})

@@ -1,0 +1,161 @@
+import json
+import threading
+import unittest
+import tempfile
+import os
+from pathlib import Path
+from http.server import HTTPServer
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+from unittest.mock import patch
+from backend import server
+from backend.store import Store
+
+
+class ApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.http=HTTPServer(('127.0.0.1',0),server.Handler)
+        cls.thread=threading.Thread(target=cls.http.serve_forever,daemon=True);cls.thread.start()
+        cls.url=f'http://127.0.0.1:{cls.http.server_port}'
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.http.shutdown();cls.http.server_close();cls.thread.join()
+
+    def test_health(self):
+        self.assertEqual(json.load(urlopen(self.url+'/health')),{'status':'ok'})
+
+    def test_logical_project_api_and_restart(self):
+        from urllib.parse import urlencode
+        with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
+            path = Path(folder)/'projects.db'
+            with patch.object(server,'authorized',return_value=True), patch.object(server,'STORE',Store(path)):
+                config = dict(name='project A', sources=[dict(owner='owner',number=1,kind='user')], iterationField='ITERATION:Sprint', enum='SINGLE_SELECT:チェックポイント')
+                saved = json.load(urlopen(Request(self.url+'/api/projects', data=json.dumps(config).encode())))
+                server.STORE = Store(path)
+                self.assertEqual(json.load(urlopen(self.url+'/api/projects'))['projects'][0], saved)
+                data = json.loads((server.ROOT/'fixtures/demo.json').read_text())
+                with patch.object(server,'fetch_project',return_value=data), patch.object(server,'resolve',return_value='test'):
+                    response = json.load(urlopen(self.url+'/api/project-report?'+urlencode({'id':saved['id']}), timeout=3))
+                    self.assertIn('epicBurn',response)
+                    self.assertEqual(len(response['observations']),1)
+                    self.assertEqual(response['data']['issues'][0]['id'],data['issues'][0]['id'])
+                demo = json.load(urlopen(self.url+'/api/project-report?id=demo'))
+                self.assertTrue(demo['data']['demo'])
+                with self.assertRaises(HTTPError) as e:
+                    urlopen(Request(self.url+'/api/projects',data=b'{"name":"bad","sources":[]}'))
+                self.assertEqual(e.exception.code,400)
+
+    def test_unsigned_denied(self):
+        with self.assertRaises(HTTPError) as e:urlopen(self.url+'/api/report')
+        self.assertEqual(e.exception.code,401)
+
+    def test_github_timeout_is_502_with_a_safe_code(self):
+        import subprocess
+        with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
+            store = Store(Path(folder)/'test.db')
+            store.save_project(dict(id='p',name='Test',sources=[dict(owner='owner',kind='user',number=1)]))
+            with patch.object(server,'authorized',return_value=True), patch.object(server,'STORE',store), patch('backend.github.gh_executable',return_value='/trusted/gh'), patch('backend.github.subprocess.run',side_effect=subprocess.TimeoutExpired(['gh','hidden'],90,stderr='DO_NOT_LEAK_OUTPUT')):
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(self.url+'/api/project-report?id=p')
+            self.assertEqual(error.exception.code,502)
+            result = json.load(error.exception)
+            self.assertEqual(result['code'],'gh_timeout')
+            self.assertNotIn('DO_NOT_LEAK_OUTPUT',result['error'])
+
+    def test_receipt_template_uses_normal_saved_project_without_replacing_settings(self):
+        from urllib.parse import urlencode
+        fixture = json.loads((server.ROOT/'fixtures/demo-project.json').read_text())
+        data = fixture['data']
+        with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
+            store = Store(Path(folder)/'test.db')
+            saved = dict(id='keep', name='Keep', sources=[dict(owner='owner',kind='user',number=1)])
+            store.save_project(saved)
+            # An isolated transport fixture; no host auth or production config changes.
+            with patch.object(server,'authorized',return_value=True), patch.object(server,'DEMO',False), patch.object(server,'STORE',store), patch.object(server,'resolve',return_value='receipt') as resolve, patch.object(server,'fetch_project',return_value=data) as fetch, patch.object(server,'merge_projects',side_effect=lambda parts:parts[0]), patch.object(server,'fetch_repository_milestones',return_value=dict(milestones=[],issues=[])):
+                listing = json.load(urlopen(self.url+'/api/projects'))
+                self.assertEqual(listing['projects'], [saved])
+                template = listing['projectTemplate']
+                self.assertEqual(template['sources'],[dict(owner='imishinist',number=13,kind='user')])
+                self.assertEqual(len(template['repos']),2)
+                self.assertNotIn('id',template)
+                self.assertNotIn('builtin',template)
+                with self.assertRaises(HTTPError) as missing:
+                    urlopen(self.url+'/api/project-report?id=test-resources')
+                self.assertEqual(missing.exception.code,404)
+                # Override receipt field names for this explicit synthetic fixture.
+                config = dict(template, **{k:v for k,v in fixture['selection'].items() if k in ('repos','iterationField','enum','statusField','milestoneRepo','milestone')})
+                created = json.load(urlopen(Request(self.url+'/api/projects',data=json.dumps(config).encode())))
+                self.assertNotEqual(created['id'],'test-resources')
+                selection = dict(numeric='NUMBER:ストーリーポイント', iteration='demo-i5')
+                path = '/api/project-report?'+urlencode(dict(id=created['id'],selection=json.dumps(selection)))
+                points = json.load(urlopen(self.url+path))
+                self.assertEqual(points['scopes']['unit'],'ストーリーポイント')
+                selection['numeric'] = ''
+                counts = json.load(urlopen(self.url+'/api/project-report?'+urlencode(dict(id=created['id'],selection=json.dumps(selection)))))
+                self.assertNotEqual(points['report']['total'],counts['report']['total'])
+                self.assertEqual(fetch.call_count,1)
+                json.load(urlopen(self.url+path+'&refresh=1'))
+                self.assertEqual(fetch.call_count,2)
+                resolve.assert_called_with('imishinist',13,'user')
+                self.assertEqual(store.projects(),[saved,created])
+                changed = dict(created,name='Edited',numeric='',iteration='old',epic='old',milestone='old',repos=['https://github.com/demo/api'],enum='SINGLE_SELECT:Status',milestoneRepo='https://github.com/demo/api')
+                updated = json.load(urlopen(Request(self.url+'/api/projects',data=json.dumps(changed).encode())))
+                self.assertEqual(updated['id'],created['id'])
+                self.assertEqual([updated[k] for k in ('iteration','epic','milestone')],['','',''])
+                server.STORE = Store(Path(folder)/'test.db')
+                self.assertEqual(server.STORE.projects(),[saved,updated])
+                again = json.load(urlopen(self.url+'/api/project-report?'+urlencode(dict(id=updated['id']))))
+                self.assertEqual(again['scopes']['releaseRepo'],'demo/api')
+                self.assertEqual(again['scopes']['unit'],'issue件数')
+                self.assertEqual(fetch.call_count,2)  # Recompute config over the same raw-source cache.
+                # A different source must use a different cache; keep the original settings and data.
+                fetch.return_value = dict(data,title='Changed source')
+                moved = dict(updated,sources=[dict(owner='imishinist',number=14,kind='user')])
+                moved = json.load(urlopen(Request(self.url+'/api/projects',data=json.dumps(moved).encode())))
+                moved_report = json.load(urlopen(self.url+'/api/project-report?'+urlencode(dict(id=moved['id']))))
+                self.assertEqual(moved_report['data']['title'],'Changed source')
+                resolve.assert_called_with('imishinist',14,'user')
+                self.assertEqual(fetch.call_count,3)
+                self.assertEqual(server.STORE.projects(),[saved,moved])
+
+    def test_public_demo_never_exposes_private_receipt(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
+            with patch.object(server,'DEMO',True), patch.object(server,'STORE',Store(Path(folder)/'test.db')), patch.object(server,'fetch_project') as fetch:
+                self.assertIsNone(json.load(urlopen(self.url+'/api/projects'))['projectTemplate'])
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(self.url+'/api/project-report?id=test-resources')
+                self.assertEqual(error.exception.code,404)
+                fetch.assert_not_called()
+
+    def test_payload_limit(self):
+        req=Request(self.url+'/api/goals',data=b'x'*65537)
+        with self.assertRaises(HTTPError) as e:urlopen(req)
+        self.assertEqual(e.exception.code,413)
+
+    def test_invalid_goal(self):
+        with patch.object(server,'authorized',return_value=True):
+            for month in ('2026-13','0000-01'):
+                with self.subTest(month=month):
+                    body=dict(project='demo',field='checkpoint',checkpoint='更新',month=month,amount=3)
+                    req=Request(self.url+'/api/goals',data=json.dumps(body).encode())
+                    with self.assertRaises(HTTPError) as e:urlopen(req)
+                    self.assertEqual(e.exception.code,400)
+
+    def test_demo_write_denied(self):
+        with patch.object(server,'DEMO',True):
+            with self.assertRaises(HTTPError) as e:urlopen(Request(self.url+'/api/goals',data=b'{}'))
+            self.assertEqual(e.exception.code,403)
+
+    def test_goal_save_and_read(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
+            with patch.object(server,'authorized',return_value=True), patch.object(server,'STORE',Store(Path(folder)/'test.db')):
+                body={'project':'demo','field':'checkpoint','checkpoint':'更新','month':'2027-01','amount':7}
+                self.assertEqual(json.load(urlopen(Request(self.url+'/api/goals',data=json.dumps(body).encode()))),{'saved':True})
+                from urllib.parse import urlencode
+                path='/api/report?'+urlencode({'demo':'true','selection':json.dumps({'enum':'checkpoint'})})
+                response=json.load(urlopen(self.url+path))
+                saved=next(g for g in response['report']['goals'] if g['checkpoint']=='更新' and g['month']=='2027-01')
+                self.assertEqual(saved['amount'],7)
+                self.assertEqual(response['observations'],[])

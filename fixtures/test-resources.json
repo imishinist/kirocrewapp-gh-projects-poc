@@ -1,0 +1,20 @@
+{
+  "project": "https://github.com/users/imishinist/projects/13",
+  "projectId": "PVT_kwHOAFZ8C84BxGMl",
+  "repos": [
+    "imishinist/kirocrewapp-gh-projects-poc",
+    "imishinist/kirocrewapp-gh-projects-test-data"
+  ],
+  "issues": [
+    "https://github.com/imishinist/kirocrewapp-gh-projects-poc/issues/1",
+    "https://github.com/imishinist/kirocrewapp-gh-projects-poc/issues/2",
+    "https://github.com/imishinist/kirocrewapp-gh-projects-poc/issues/3",
+    "https://github.com/imishinist/kirocrewapp-gh-projects-test-data/issues/1",
+    "https://github.com/imishinist/kirocrewapp-gh-projects-test-data/issues/2",
+    "https://github.com/imishinist/kirocrewapp-gh-projects-test-data/issues/3"
+  ],
+  "milestones": [
+    "https://github.com/imishinist/kirocrewapp-gh-projects-poc/milestone/1",
+    "https://github.com/imishinist/kirocrewapp-gh-projects-test-data/milestone/1"
+  ]
+}
