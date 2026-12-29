@@ -6,12 +6,14 @@ FORECAST_WINDOWS = (14, 28, 56)  # calendar days; 28 is the headline, min/max of
 REPORT_DAYS = 180  # shortcut: the report plots at most the last 180 days, extend if longer epics matter
 
 
-def scope_report(issues, today, tz, numeric=''):
+def scope_report(issues, today, tz, numeric='', series=True):
     """Per-day total, done and remaining of the issues in scope, plus a forecast.
 
     Total is rebuilt from creation dates of the issues currently in scope, so scope added
     later shows as growth but removals and past assignment changes are unknown.
     Pure and deterministic: `today` is injected by the caller.
+    series=False skips the per-day points. Totals and the forecast never read them, so the list view gets
+    the same numbers as the detail card while the cost drops from days x issues to issues.
     """
     rows = []
     for i in issues:
@@ -25,7 +27,7 @@ def scope_report(issues, today, tz, numeric=''):
     start = max(first, today - timedelta(days=REPORT_DAYS - 1))
     points = []
     d = start
-    while d <= today:
+    while series and d <= today:
         edge = instant(d, tz)
         total = done = 0
         unknown = False
@@ -67,3 +69,24 @@ def scope_report(issues, today, tz, numeric=''):
                     perDay=head['perDay'], sample=head['sample'], reason=reason)
     return dict(points=points, today=today.isoformat(), total=total_now, done=done_now, remaining=remaining,
                 added=total_now - (points[0]['total'] if points else 0), missingHistory=missing, truncated=start > first, forecast=forecast)
+
+
+def progress_row(report, key, name, today, due=None, **extra):
+    """One list row from a scope_report: the same total/done/remaining/forecast the detail card shows.
+
+    status is only what the numbers support: empty (no issue), done, notstarted (nothing closed), active.
+    deadline (milestones with a due date and work left): overdue (due passed), late (forecast after due),
+    ontime, or unknown (no forecast); diff is forecast minus due in days.
+    """
+    total, done, remaining, f = report['total'], report['done'], report['remaining'], report['forecast']
+    status = 'empty' if not total else 'done' if remaining == 0 else 'notstarted' if done == 0 else 'active'
+    deadline = None
+    if due and status in ('active', 'notstarted'):
+        due_day = datetime.fromisoformat(due[:10]).date()
+        diff = (datetime.fromisoformat(f['date']).date() - due_day).days if f['date'] else None
+        state = 'overdue' if due_day < today else 'unknown' if diff is None else 'late' if diff > 0 else 'ontime'
+        deadline = dict(state=state, diff=diff)
+    return dict(key=key, name=name, total=total, done=done, remaining=remaining,
+                percent=round(done * 100 / total) if total else None, status=status,
+                forecast=dict(date=f['date'], range=f['range'], reason=f['reason']),
+                due=due[:10] if due else None, deadline=deadline, **extra)

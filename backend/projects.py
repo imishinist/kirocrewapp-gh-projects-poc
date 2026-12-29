@@ -6,7 +6,7 @@ from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 from uuid import uuid4
 from backend.metrics import day, closed_at, weight, report
-from backend.scope_report import scope_report
+from backend.scope_report import scope_report, progress_row
 from backend.planned import planned_row
 
 MAX_GROUPS, MAX_GROUP_EPICS, MAX_EPIC_ORDER = 20, 100, 500
@@ -153,6 +153,34 @@ def burndown_series(group, iterations, today, tz, numeric):
     return rows
 
 
+def progress_lists(issues, release_pool, epics, group_defs, milestones, enum, milestone_repo, numeric, today, tz):
+    """Every epic, epic group and milestone at once, through the same scope_report as the detail cards.
+
+    Issues are bucketed once: one pass over the issues plus one scope_report(series=False) per row.
+    `setup` names the missing setting when a kind cannot be listed at all.
+    """
+    by_epic = {}
+    for i in issues if enum else []:
+        by_epic.setdefault(i['fields'].get(enum) or '未設定', []).append(i)
+    by_release = {}
+    for i in release_pool:
+        if i.get('milestone') and i['repo'] == milestone_repo:
+            by_release.setdefault(i['milestone']['id'], []).append(i)
+
+    def row(key, name, members, due=None, **extra):
+        return progress_row(scope_report(members, today, tz, numeric, series=False), key, name, today, due, **extra)
+    epic_rows = [row(e, e, by_epic.get(e, [])) for e in epics] if enum else []
+    group_rows = []
+    for g in group_defs if enum else []:
+        members = list({i['id']: i for e in g['epics'] for i in by_epic.get(e, [])}.values())
+        group_rows.append(row(g['name'], g['name'], members, epics=g['epics']))
+    ordered = sorted(milestones.values(), key=lambda m: (not m.get('dueOn'), (m.get('dueOn') or '')[:10], m['title']))
+    release_rows = [row(m['id'], m['title'], by_release.get(m['id'], []), m.get('dueOn'), state=m.get('state')) for m in ordered] if milestone_repo else []
+    return dict(epic=dict(rows=epic_rows, setup=None if enum else 'epicField'),
+                group=dict(rows=group_rows, setup='epicField' if not enum else None if group_defs else 'groups'),
+                release=dict(rows=release_rows, setup=None if milestone_repo else 'milestoneRepo'))
+
+
 def charts(data, selection, observations, now=None, plan_store=None, project_key=''):
     data = copy.deepcopy(data)
     if selection.get('sprintDays'):
@@ -199,11 +227,13 @@ def charts(data, selection, observations, now=None, plan_store=None, project_key
     result['velocity'] = result['velocity'][:len(shown)]
     for row, it in zip(result['velocity'], shown):
         row.update(planned_row(it, observations, now_dt, tz, iteration_field, numeric, selection['repos'], plan_store, project_key))
+    release_pool = data.get('milestoneIssues', data['issues'])
     epic_issues = [i for i in issues if (i['fields'].get(enum) or '未設定') == epic] if enum else []
     release_issues = [i for i in data.get('milestoneIssues', data['issues']) if (i.get('milestone') or {}).get('id') == milestone and i['repo'] == milestone_repo]
     current_issues = [i for i in issues if i['fields'].get(iteration_field) == selection['iteration']] if selection['iteration'] else []
     unit = next((f['name'] for f in data['fields'] if f['id'] == numeric), 'issue件数')
-    return dict(report=result, currentIteration=selection['iteration'], epics=epics, epicOrderUnknown=[e for e in epic_order if e not in known_epics], epic=epic, milestones=list(milestones.values()), milestone=milestone,
+    progress = progress_lists(issues, release_pool, epics, group_defs, milestones, enum, milestone_repo, numeric, today, tz)
+    return dict(report=result, progress=progress, currentIteration=selection['iteration'], epics=epics, epicOrderUnknown=[e for e in epic_order if e not in known_epics], epic=epic, milestones=list(milestones.values()), milestone=milestone,
                 scopes=dict(unit=unit, project=len(issues), iteration=len(current_issues) if selection['iteration'] else None, epic=len(epic_issues), group=len(group_issues), release=len(release_issues), releaseRepo=milestone_repo),
                 epicBurn=burndown_series(epic_issues, shown, today, tz, numeric) if enum else [],
                 epicReport=scope_report(epic_issues, today, tz, numeric) if enum else None,

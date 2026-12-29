@@ -21,7 +21,13 @@ export default function Info({label,children}:{label:string;children:React.React
   const h=p.offsetHeight
   const left=Math.max(MARGIN,Math.min(r.left+r.width/2-w/2,vw-w-MARGIN))
   const below=r.bottom+GAP,top=below+h>vh-MARGIN&&r.top-GAP-h>=MARGIN?r.top-GAP-h:below
-  p.style.left=left+'px';p.style.top=Math.max(MARGIN,top)+'px'
+  const want=Math.max(MARGIN,top)
+  p.style.left=left+'px';p.style.top=want+'px'
+  // An ancestor with transform/filter/contain becomes the containing block of position:fixed, so the
+  // viewport coordinates above land offset (the popover slid off the left edge). Measure where it
+  // really is and shift by the difference.
+  const at=p.getBoundingClientRect()
+  if(Math.abs(at.left-left)>.5||Math.abs(at.top-want)>.5){p.style.left=left-(at.left-left)+'px';p.style.top=want-(at.top-want)+'px'}
  }
  useLayoutEffect(()=>{if(open)place()})
  useEffect(()=>{

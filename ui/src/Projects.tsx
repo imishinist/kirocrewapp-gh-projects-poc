@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react'
 import {getSynced,getRevalidated} from './sync'
 import Combobox from './Combobox'
 import Info,{Title} from './Info'
+import ProgressList from './ProgressList'
 import {reportRows} from './report'
 import {ResponsiveContainer,LineChart,ComposedChart,ReferenceArea,Line,BarChart,Bar,Area,XAxis,YAxis,Tooltip,Legend,CartesianGrid,ReferenceLine} from 'recharts'
 type Api={get(path:string):Promise<any>;post(path:string,body:unknown):Promise<any>}
@@ -59,7 +60,7 @@ export default function Projects({api,base,preview=false}:{api:Api;base:string;p
  const packet=packetState?.projectId===id?packetState:packets.current[id]||packetState
  const holding=!!packet&&(packet.projectId!==id||packet.revision!==(revisions.current[id]||0))
  const selection=holding?packet.choices:selectionState
- const allPanels=['burn','epic','group','release','velocity']
+ const allPanels=['burn','epic','group','release','velocity','progress']
  // Serialize full-setting writes per project; failed writes must not block later saves.
  const persist=(value:any)=>{const key=value.id||'';const pending=(pendingSaves.current[key]||Promise.resolve()).catch(()=>{}).then(()=>api.post(base+'/projects',value));pendingSaves.current[key]=pending;return pending}
  useEffect(()=>{let live=true;api.get(base+'/projects').then(p=>{if(live){latestProjects.current=Object.fromEntries(p.projects.map((p:any)=>[p.id,p]));setProjects(p.projects);setFixture(!!p.fixture);let last='';try{last=localStorage.getItem('gh-projects-insights:project')||''}catch{};setId((p.fixture&&last==='demo')||latestProjects.current[last]?last:p.projects[0]?.id||(p.fixture?'demo':''))}}).catch(e=>{if(live)setError(String(e))}).finally(()=>{if(live)setReady(true)});return()=>{live=false}},[])
@@ -76,7 +77,7 @@ export default function Projects({api,base,preview=false}:{api:Api;base:string;p
   // Draw a response if this request is still the newest one; an older request never overwrites a newer one.
   const show=(response:any)=>{
    if(n!==request.current)return
-   const values=(v:any):Record<string,any>=>({burn:v.report.burn,epic:v.epicBurn,group:v.groupBurn,release:v.releaseBurn,velocity:v.report.velocity})
+   const values=(v:any):Record<string,any>=>({burn:v.report.burn,epic:v.epicBurn,group:v.groupBurn,release:v.releaseBurn,velocity:v.report.velocity,progress:v.progress})
    const sameResults=previous?panels.filter(k=>JSON.stringify(values(previous)[k])===JSON.stringify(values(response)[k])):[]
    const next={...response,projectId:id,config:p,revision,choices,refresh,sameResults};packets.current[id]=next;setPacket(next)
    if(!response.stale&&id!=='demo')writeCache(id,response)
@@ -104,9 +105,14 @@ export default function Projects({api,base,preview=false}:{api:Api;base:string;p
  const active=packet?.config,data=packet?.data,r=packet?.report
  const config=data?.fields.find((f:any)=>f.id===(active?active.iterationField:'ITERATION:Sprint'))?.configuration
  const iterations=[...(config?.iterations||[]),...(config?.completedIterations||[])]
- const panel=(name:string)=>({'data-panel':name,'aria-busy':loadingPanels.includes(name)})
+ const panel=(name:string)=>({'data-panel':name,'aria-busy':loadingPanels.includes(name),tabIndex:-1})
  const loading=(name:string)=><>{loadingPanels.includes(name)&&<span className="panel-status" role="status">更新中… 前の値を表示</span>}<p className="comparison" aria-live="polite">{packet?.sameResults?.includes(name)?'対象の数値が同じため、形は同じです。':'\u00a0'}</p></>
  const unit=packet?.scopes?.unit||data?.fields.find((f:any)=>f.id===(packet?.choices?.numeric||active?.numeric))?.name||'issue件数'
+ const pick=(kind:'epic'|'release'|'group',key:string)=>{
+  choose({epic:'epic',release:'milestone',group:'epicGroup'}[kind],key)
+  const el=document.querySelector<HTMLElement>(`.gpi [data-panel="${kind}"]`)
+  if(el){el.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});el.focus({preventScroll:true})}
+ }
  const scope=(name:string,text:string)=><p className="scope">範囲: {text} · {packet?.scopes?.[name]??'—'}件 · 単位: {unit}</p>
  return <main className="gpi"><header><h1>Projects Insight</h1><div className="filters"><label>プロジェクト<select disabled={saving.current} aria-label="プロジェクト" value={id} onChange={e=>selectProject(e.target.value)}>{fixture&&<option value="demo">fixture • 架空データ</option>}{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><button disabled={!ready||loadingPanels.length>0} onClick={()=>{setError('');setRefresh(n=>n+1)}}>再読取</button></div></header>
  <nav><button onClick={()=>setMode('dashboard')} aria-current={mode==='dashboard'?'page':undefined}>ダッシュボード</button><button disabled={saving.current} onClick={()=>edit(latestProjects.current[id]||blank())} aria-current={mode==='settings'?'page':undefined}>設定</button></nav>
@@ -122,6 +128,7 @@ export default function Projects({api,base,preview=false}:{api:Api;base:string;p
  <label className="unit-select"><span>{data.demo?'fixtureの集計':'集計単位'}<Info label="集計単位">全パネルに適用されます。</Info></span><select disabled={holding} aria-label={data.demo?'fixtureの集計':'集計単位'} value={selection.numeric??active?.numeric??''} onChange={e=>choose('numeric',e.target.value)}><option value="">issue件数</option>{data.fields.filter((f:any)=>f.dataType==='NUMBER').map((f:any)=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
  <section {...panel('burn')}><Title label="バーンダウン" info={r.burn.length?'土日も表示します。ガイドライン（灰色の破線）は土日に減りません。実績は赤の実線です。':undefined}>バーンダウン</Title>{loading('burn')}<label><span>Iteration<Info label="バーンのIteration">このパネルだけに適用されます。</Info></span><select disabled={holding} aria-label="バーンのIteration" value={selection.iteration??active?.iteration??packet.currentIteration} onChange={e=>choose('iteration',e.target.value)}><option value="">現在のIteration</option>{iterations.map((i:any)=><option key={i.id} value={i.id}>{i.title}</option>)}</select></label>{scope('iteration',iterations.find((i:any)=>i.id===packet.currentIteration)?.title||'Iteration未設定')}{packet.scopes?.iteration===0&&<p>このIterationのissueは0件です。他のパネルは全Iterationを表示します。</p>}{r.missingHistory>0&&<p role="alert">完了履歴なし: {r.missingHistory}件。現在はstate、過去は不明です。</p>}{r.missingNumeric>0&&<p>数値未設定: {r.missingNumeric}件。合計には0として反映。</p>}
  {!r.burn.length&&<p>設定でiterationフィールドを選んでください。</p>}<Plot kind="line" rows={r.burn.map((p:any)=>({'日':p.date,'実績':p.remaining,'ガイドライン':p.ideal}))} x="日" keys={['実績','ガイドライン']} palette={burnColors} dashes={burnDashes}/><details><summary>日別の値</summary><table><thead><tr><th>日付</th><th>実績（残り）</th><th>ガイドライン</th></tr></thead><tbody>{r.burn.map((p:any)=><tr key={p.date}><th>{p.date}</th><td>{p.remaining??'不明'}</td><td>{p.ideal}</td></tr>)}</tbody></table></details></section>
+ <section {...panel('progress')}><ProgressList progress={packet.progress} unit={unit} disabled={holding} loading={loadingPanels.includes('progress')} selected={{epic:selection.epic??active?.epic??packet.epic,release:selection.milestone??active?.milestone??packet.milestone,group:selection.epicGroup??active?.epicGroup??packet.epicGroup}} onSelect={pick} onSettings={()=>edit(latestProjects.current[id]||blank())}/></section>
  <div className="grid"><section {...panel('epic')}><Title label="epicバーンダウン" info={burnNote('epic')}>epicバーンダウン</Title>{loading('epic')}<label><span>epic<Info label="epic選択">このパネルだけに適用されます。</Info></span><select disabled={holding} aria-label="epic" value={selection.epic??active?.epic??packet.epic} onChange={e=>choose('epic',e.target.value)}>{packet.epics.map((e:string)=><option key={e}>{e}</option>)}</select></label>{scope('epic',`${packet.epic} / 全Iteration`)}{packet.scopes?.epic===0&&<p>このepicのissueは0件です。</p>}{!packet.epicBurn.length&&<p>設定でepicとiterationを選んでください。</p>}<ScopeBurn rows={packet.epicBurn} scope="epic"/><ReportCard report={packet.epicReport} unit={unit} label="epic"/></section>
  <section {...panel('release')}><Title label="リリースバーンダウン" info={burnNote('リリース')}>リリースバーンダウン</Title>{loading('release')}<label><span>マイルストーン<Info label="マイルストーン選択">このパネルだけに適用されます。</Info></span><select disabled={holding} aria-label="マイルストーン" value={selection.milestone??active?.milestone??packet.milestone} onChange={e=>choose('milestone',e.target.value)}>{packet.milestones.map((m:any)=><option key={m.id} value={m.id}>{m.title}</option>)}</select></label>{scope('release',`${packet.scopes?.releaseRepo||'指定repo'} / 全Iteration`)}{packet.scopes?.release===0&&<p>このmilestoneのissueは0件です。</p>}{!packet.releaseBurn.length&&<p>設定でマイルストーンのrepoとiterationを選んでください。</p>}<ScopeBurn rows={packet.releaseBurn} scope="リリース"/><ReportCard report={packet.releaseReport} unit={unit} label="リリース"/></section></div>
 

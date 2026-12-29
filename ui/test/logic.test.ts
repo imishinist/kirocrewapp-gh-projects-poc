@@ -45,3 +45,20 @@ test('forecast extends the done line upward to meet the total at the forecast da
   assert.deepEqual(reportRows(report),rows) // deterministic
   assert.equal(reportRows({points:report.points,forecast:{date:null}}).length,2)
 })
+
+import {sortRows,nextSort,deadlineText} from '../src/progress.ts'
+test('progress list sorts with empty values last and cycles back to the server order',()=>{
+  const rows=[{name:'b',percent:50,remaining:2,status:'active',forecast:{date:null}},{name:'a',percent:null,remaining:0,status:'empty',forecast:{date:'2027-01-02'}},{name:'c',percent:10,remaining:9,status:'done',forecast:{date:'2027-01-01'}}]
+  const names=(s:any)=>sortRows(rows,s).map(r=>r.name).join('')
+  assert.equal(names(null),'bac')
+  assert.equal(names({key:'percent',dir:'asc'}),'cba')
+  assert.equal(names({key:'percent',dir:'desc'}),'bca')
+  assert.equal(names({key:'forecast',dir:'asc'}),'cab')
+  assert.equal(nextSort(nextSort(nextSort(null,'name'),'name'),'name'),null)
+})
+test('deadline text separates late, on time and overdue',()=>{
+  assert.equal(deadlineText({due:null}),null)
+  assert.equal(deadlineText({due:'2027-01-15',deadline:{state:'late',diff:3}})?.warn,true)
+  assert.match(deadlineText({due:'2027-01-15',deadline:{state:'ontime',diff:-7}})!.text,/7日前/)
+  assert.match(deadlineText({due:'2027-01-15',deadline:{state:'overdue',diff:null}})!.text,/期限超過/)
+})
