@@ -125,7 +125,7 @@ class Handler(BaseHTTPRequestHandler):
                     packet = dict(packet, data=data)
                     if milestone_packet['stale']:
                         packet.update(stale=True, warning='マイルストーンは前回の同期値です。')
-                computed = charts(data, selection, observations, fixture['now'] if demo else None)
+                computed = charts(data, selection, observations, fixture['now'] if demo else None, None if demo else STORE, '' if demo else key)
                 if demo:
                     computed.update(evidence='デモ • 架空データ・架空履歴 / '+fixture['now'][:10]+'基準（Asia/Tokyo）。バーンは現在の割当・数値による再構成。予定とStatusはデモ専用の架空スナップショットです。実測履歴ではありません。')
                 return self.send(200, dict(**packet, **computed, observations=observations))

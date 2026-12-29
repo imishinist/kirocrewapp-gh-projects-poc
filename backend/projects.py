@@ -2,10 +2,12 @@
 import copy
 import json
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 from uuid import uuid4
 from backend.metrics import day, closed_at, weight, report
 from backend.scope_report import scope_report
+from backend.planned import planned_row
 
 MAX_GROUPS, MAX_GROUP_EPICS = 20, 100
 
@@ -133,7 +135,7 @@ def burndown_series(group, iterations, today, tz, numeric):
     return rows
 
 
-def charts(data, selection, observations, now=None):
+def charts(data, selection, observations, now=None, plan_store=None, project_key=''):
     data = copy.deepcopy(data)
     if selection.get('sprintDays'):
         for f in data['fields']:
@@ -143,6 +145,7 @@ def charts(data, selection, observations, now=None):
                     it['duration'] = selection['sprintDays']
     tz = 'Asia/Tokyo'
     today = day(now or datetime.now(timezone.utc).isoformat(), tz)
+    now_dt = (datetime.fromisoformat(now.replace('Z', '+00:00')) if len(now) > 10 else datetime.combine(today, time(12), ZoneInfo(tz))) if now else datetime.now(timezone.utc)
     field = next((f for f in data['fields'] if f['id'] == selection.get('iterationField')), {})
     config = field.get('configuration') or {}
     iterations = sorted(config.get('iterations', []) + config.get('completedIterations', []), key=lambda i: i['startDate'])
@@ -168,14 +171,9 @@ def charts(data, selection, observations, now=None):
     milestones.update({m['id']:m for m in data.get('milestoneCatalog', [])})
     milestone = selection.get('milestone') or next(iter(milestones), '')
 
-    # shortcut: only observations actually taken on iteration day one qualify as plans.
-    # Upgrade to a dedicated start-of-sprint capture job for reliable planned values.
+    # Planned = iteration contents at 17:00 JST on its start day; see backend/planned.py.
     for row, it in zip(result['velocity'], iterations):
-        start = day(it['startDate'])
-        candidates = [o for o in observations if day(datetime.fromtimestamp(o['at'], timezone.utc).isoformat(), tz) == start and iteration_field in o.get('fields', []) and (not numeric or numeric in o.get('fields', []))]
-        first = min(candidates, key=lambda o: o['at']) if candidates else None
-        row['planned'] = sum(weight(i, numeric) for i in first['issues'] if i['fields'].get(iteration_field) == it['id'] and (not selection['repos'] or i.get('repo') in selection['repos'])) if first else None
-        row['plannedAt'] = first['at'] if first else None
+        row.update(planned_row(it, observations, now_dt, tz, iteration_field, numeric, selection['repos'], plan_store, project_key))
     flow = []
     flow_excluded_numeric = 0
     for observation in observations:

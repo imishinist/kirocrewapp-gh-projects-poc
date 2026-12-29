@@ -36,7 +36,8 @@ class Store:
                 CREATE TABLE IF NOT EXISTS snapshots (project TEXT, at REAL, value TEXT);
                 CREATE TABLE IF NOT EXISTS goals (project TEXT, field TEXT, checkpoint TEXT, month TEXT, amount INTEGER,
                 PRIMARY KEY(project,field,checkpoint,month));
-                CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, value TEXT NOT NULL);''')
+                CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, value TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS planned (project TEXT, key TEXT, value TEXT NOT NULL, PRIMARY KEY(project,key));''')
         Path(path).chmod(0o600)
 
     def connect(self):
@@ -121,6 +122,16 @@ class Store:
             db.execute('INSERT OR REPLACE INTO cache VALUES(?,?,?)', (key, now, json.dumps(value)))
             db.execute('INSERT INTO snapshots VALUES(?,?,?)', (key, now, json.dumps(value)))
         return dict(data=value, syncedAt=now, stale=False)
+
+    def get_plan(self, project, key):
+        with self.connect() as db:
+            row = db.execute('SELECT value FROM planned WHERE project=? AND key=?', (project, key)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def put_plan(self, project, key, value):
+        # Idempotent: the same final value is written by concurrent requests.
+        with self.connect() as db:
+            db.execute('INSERT OR REPLACE INTO planned VALUES(?,?,?)', (project, key, json.dumps(value)))
 
     def goals(self, project, field):
         with self.connect() as db:
