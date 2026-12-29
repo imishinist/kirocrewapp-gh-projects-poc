@@ -84,7 +84,7 @@ class Handler(BaseHTTPRequestHandler):
                 previous = next((p for p in STORE.projects() if p['id'] == value['id']), None)
                 if previous:
                     scope_changed = any(previous.get(k) != value.get(k) for k in ('sources', 'repos'))
-                    for choice, field in (('iteration', 'iterationField'), ('epic', 'enum'), ('milestone', 'milestoneRepo')):
+                    for choice, field in (('iteration', 'iterationField'), ('epic', 'enum'), ('epicGroup', 'enum'), ('milestone', 'milestoneRepo')):
                         if scope_changed or previous.get(field) != value.get(field):
                             value[choice] = ''
                 STORE.save_project(value)

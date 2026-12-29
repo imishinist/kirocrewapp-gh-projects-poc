@@ -5,6 +5,9 @@ import re
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 from backend.metrics import day, closed_at, weight, report
+from backend.scope_report import scope_report
+
+MAX_GROUPS, MAX_GROUP_EPICS = 20, 100
 
 
 def validate(value):
@@ -31,9 +34,32 @@ def validate(value):
     for key in ('iterationField', 'numeric', 'enum', 'statusField', 'iteration', 'epic', 'milestone', 'milestoneRepo'):
         if not isinstance(value.get(key, ''), str) or len(value.get(key, '')) > 300:
             raise ValueError(key)
+    value['epicGroups'] = validate_groups(value.get('epicGroups', []))
     if type(value.get('sprintDays', 14)) is not int or not 1 <= value.get('sprintDays', 14) <= 366:
         raise ValueError('sprintDays')
     return value
+
+
+def validate_groups(groups):
+    """epic groups: [{name, epics:[str]}]. A missing key means no groups (older saved data).
+
+    Epics are not checked against the project's current options: options live in GitHub and
+    may be renamed later. Unknown epics match no issue and are reported by charts().
+    """
+    if not isinstance(groups, list) or len(groups) > MAX_GROUPS:
+        raise ValueError('epicGroups')
+    result, names = [], set()
+    for group in groups:
+        if not isinstance(group, dict) or not isinstance(group.get('name'), str):
+            raise ValueError('epicGroups')
+        name, epics = group['name'].strip(), group.get('epics')
+        if not 1 <= len(name) <= 100 or name in names:
+            raise ValueError('epicGroups')
+        if not isinstance(epics, list) or not 1 <= len(epics) <= MAX_GROUP_EPICS or not all(isinstance(e, str) and 1 <= len(e) <= 300 for e in epics):
+            raise ValueError('epicGroups')
+        names.add(name)
+        result.append(dict(name=name, epics=list(dict.fromkeys(epics))))
+    return result
 
 
 def merge_projects(packets):
@@ -130,6 +156,13 @@ def charts(data, selection, observations, now=None):
     enum_field = next((f for f in data['fields'] if f['id'] == enum), {})
     epics = sorted({i['fields'].get(enum) or '未設定' for i in issues} | {o['name'] for o in enum_field.get('options', [])})
     epic = selection.get('epic') or (epics[0] if epics else '')
+    group_defs = selection.get('epicGroups') or []
+    group_names = [g['name'] for g in group_defs]
+    group_name = selection.get('epicGroup') if selection.get('epicGroup') in group_names else (group_names[0] if group_names else '')
+    group = next((g for g in group_defs if g['name'] == group_name), None)
+    known_epics = set(epics)
+    # Count each issue once even if a group lists an epic twice.
+    group_issues = list({i['id']: i for i in issues if (i['fields'].get(enum) or '未設定') in group['epics']}.values()) if group and enum else []
     milestone_repo = selection.get('milestoneRepo', '').removeprefix('https://github.com/').rstrip('/')
     milestones = {i['milestone']['id']: i['milestone'] for i in issues if i.get('milestone') and i['repo'] == milestone_repo}
     milestones.update({m['id']:m for m in data.get('milestoneCatalog', [])})
@@ -163,7 +196,12 @@ def charts(data, selection, observations, now=None):
     current_issues = [i for i in issues if i['fields'].get(iteration_field) == selection['iteration']] if selection['iteration'] else []
     unit = next((f['name'] for f in data['fields'] if f['id'] == numeric), 'issue件数')
     return dict(report=result, currentIteration=selection['iteration'], epics=epics, epic=epic, milestones=list(milestones.values()), milestone=milestone,
-                scopes=dict(unit=unit, project=len(issues), iteration=len(current_issues) if selection['iteration'] else None, epic=len(epic_issues), release=len(release_issues), releaseRepo=milestone_repo),
+                scopes=dict(unit=unit, project=len(issues), iteration=len(current_issues) if selection['iteration'] else None, epic=len(epic_issues), group=len(group_issues), release=len(release_issues), releaseRepo=milestone_repo),
                 epicBurn=burndown_series(epic_issues, iterations, today, tz, numeric) if enum else [],
+                epicReport=scope_report(epic_issues, today, tz, numeric) if enum else None,
+                epicGroups=group_names, epicGroup=group_name,
+                groupBurn=burndown_series(group_issues, iterations, today, tz, numeric) if group else [],
+                groupReport=scope_report(group_issues, today, tz, numeric) if group else None,
+                groupInfo=dict(epics=group['epics'], unknown=[e for e in group['epics'] if e not in known_epics]) if group else None,
                 releaseBurn=burndown_series(release_issues, iterations, today, tz, numeric) if milestone else [], flow=flow, flowExcludedNumeric=flow_excluded_numeric,
                 evidence='バーンは現在の割当・数値による再構成。予定は開始日観測の参考値で、計画確定値ではありません。Statusは同期時の実測のみ。観測前・観測間は不明。リリースは指定repoの現在のmilestone所属・Numberで全体を再構成。過去のmilestone割当・Number変更は不明。数値未取得のissueがある期間は不明。'+(f' CFDのNumber未観測: {flow_excluded_numeric}点は不明として除外。' if flow_excluded_numeric else ''))
