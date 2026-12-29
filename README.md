@@ -1,4 +1,4 @@
-# GitHub Projects Insights
+# Projects Insight
 
 仕事向けの日本語Kiro Crew App。複数repoをissue node IDで束ねます。
 
@@ -71,7 +71,7 @@ kirocrew app enable gh-projects-insights
 ```
 
 導入時に自動で`npm ci && npm run build`します。権限カードを確認し、
-Projects分析を開きます。最初はデモです。実データはGitHubを選び、
+Projects Insightを開きます。最初はデモです。実データはGitHubを選び、
 所有者・User/Organization・Project番号を入力して表示します。
 backendを動かすホストで `gh auth login` を実行してください。
 private repoにはrepo、Projects読取にはread:project（またはproject）が必要です。

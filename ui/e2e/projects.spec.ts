@@ -16,7 +16,7 @@ test('manifest entry builds, imports and renders inside the API provider',async(
  })
  await page.goto('/e2e/artifact.html')
  expect(await page.evaluate(()=>typeof (globalThis as any).process)).toBe('undefined')
- await expect(page.getByRole('heading',{name:'Projects分析',exact:true})).toBeVisible().catch(error=>{throw new Error(JSON.stringify(errors)+': '+error.message)})
+ await expect(page.getByRole('heading',{name:'Projects Insight',exact:true})).toBeVisible().catch(error=>{throw new Error(JSON.stringify(errors)+': '+error.message)})
  await expect(page.getByRole('heading',{name:'バーンダウン',exact:true})).toBeVisible()
  expect(errors).toEqual([])
  expect(rawImports).toBe(1)

@@ -15,7 +15,7 @@ async function production(page:Page){
   await route.fulfill({contentType:'text/html',body:html.replace('<script type="module">',`<script type="importmap">${JSON.stringify({imports})}</script><script type="module">`)})
  })
  await page.goto('/e2e/artifact.html')
- await expect(page.getByRole('heading',{name:'Projects分析',exact:true})).toBeVisible()
+ await expect(page.getByRole('heading',{name:'Projects Insight',exact:true})).toBeVisible()
  expect(await page.evaluate(()=>typeof (globalThis as any).process)).toBe('undefined')
 }
 
