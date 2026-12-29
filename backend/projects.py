@@ -33,7 +33,7 @@ def validate(value):
     for repo in value.get('repos', []) + ([value['milestoneRepo']] if value.get('milestoneRepo') else []):
         if not isinstance(repo, str) or not re.fullmatch(r'https://github.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/?', repo):
             raise ValueError('repo')
-    for key in ('iterationField', 'numeric', 'enum', 'statusField', 'iteration', 'epic', 'milestone', 'milestoneRepo'):
+    for key in ('iterationField', 'numeric', 'enum', 'statusField', 'iteration', 'epic', 'epicGroup', 'milestone', 'milestoneRepo'):
         if not isinstance(value.get(key, ''), str) or len(value.get(key, '')) > 300:
             raise ValueError(key)
     value['epicGroups'] = validate_groups(value.get('epicGroups', []))

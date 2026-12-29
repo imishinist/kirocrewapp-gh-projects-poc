@@ -47,6 +47,28 @@ class ApiTests(unittest.TestCase):
                     urlopen(Request(self.url+'/api/projects',data=b'{"name":"bad","sources":[]}'))
                 self.assertEqual(e.exception.code,400)
 
+    def test_epic_groups_are_saved_validated_and_reset_with_the_epic_field(self):
+        from urllib.parse import urlencode
+        with tempfile.TemporaryDirectory(dir=os.environ.get('KIROCREW_SCRATCH')) as folder:
+            with patch.object(server,'authorized',return_value=True), patch.object(server,'STORE',Store(Path(folder)/'p.db')):
+                post=lambda v: json.load(urlopen(Request(self.url+'/api/projects',data=json.dumps(v).encode())))
+                old=post(dict(name='legacy',sources=[dict(owner='o',number=1,kind='user')]))
+                self.assertEqual(old['epicGroups'],[])  # saved data without the key keeps working
+                config=dict(name='g',sources=[dict(owner='o',number=1,kind='user')],enum='SINGLE_SELECT:チェックポイント',iterationField='ITERATION:Sprint',epicGroups=[dict(name='A',epics=['バリデーション','更新'])],epicGroup='A')
+                saved=post(config)
+                self.assertEqual(json.load(urlopen(self.url+'/api/projects'))['projects'][-1]['epicGroups'],saved['epicGroups'])
+                data=json.loads((server.ROOT/'fixtures/demo.json').read_text())
+                with patch.object(server,'fetch_project',return_value=data), patch.object(server,'resolve',return_value='t'):
+                    r=json.load(urlopen(self.url+'/api/project-report?'+urlencode({'id':saved['id']}),timeout=3))
+                    self.assertEqual(r['epicGroups'],['A'])
+                    self.assertIn('groupReport',r)
+                bad=dict(config,epicGroups=[dict(name='A',epics=[])])
+                with self.assertRaises(HTTPError) as e:
+                    urlopen(Request(self.url+'/api/projects',data=json.dumps(bad).encode()))
+                self.assertEqual(e.exception.code,400)
+                changed=post(dict(saved,enum='SINGLE_SELECT:Status'))
+                self.assertEqual(changed['epicGroup'],'')
+
     def test_unsigned_denied(self):
         with self.assertRaises(HTTPError) as e:urlopen(self.url+'/api/report')
         self.assertEqual(e.exception.code,401)
