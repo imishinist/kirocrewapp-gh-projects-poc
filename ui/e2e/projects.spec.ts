@@ -60,6 +60,7 @@ test('settings catalog, projects and last epic survive a reload',async({page})=>
  await page.goto('/e2e/interactive.html')
  await page.getByRole('button',{name:'設定',exact:true}).click()
  await page.getByLabel('名称',{exact:true}).fill('開発')
+ await page.locator('summary',{hasText:'URLを直接入力'}).evaluateAll(e=>e.forEach(d=>((d.parentElement as HTMLDetailsElement).open=true)))
  await page.getByLabel('GitHub Projects URL').fill('https://github.com/users/owner/projects/1\nhttps://github.com/orgs/team/projects/2')
  await page.getByRole('button',{name:'フィールドを読取'}).click()
  await page.getByRole('combobox',{name:'iterationフィールド',exact:true}).selectOption('ITERATION:Sprint')

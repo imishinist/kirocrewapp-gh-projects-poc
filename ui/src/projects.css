@@ -32,3 +32,21 @@
 .gpi .chips{display:flex;flex-wrap:wrap;gap:6px;max-height:112px;overflow:auto}
 .gpi .chips [aria-pressed=true]{background:var(--accent-subtle,#0475581f);color:var(--gpi-accent);border-color:var(--gpi-accent)}
 @media(max-width:800px){.gpi .epic-settings,.gpi .epic-group-body{grid-template-columns:1fr}}
+.gpi .picker{border:0;margin:0 0 12px;padding:0;min-width:0;display:flex;flex-direction:column;gap:2px}
+.gpi .picker legend{padding:0;margin-bottom:4px;font-size:13px;font-weight:500}
+.gpi .picker details{margin:0}.gpi .picker summary{padding:2px 0;font-size:12px;color:var(--gpi-muted)}
+.gpi .combo{position:relative;min-width:0}
+.gpi .combo-chips{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:6px 0 0;padding:0;max-height:96px;overflow:auto}
+.gpi .combo-chips li{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--gpi-accent);background:var(--accent-subtle,#0475581f);color:var(--gpi-accent);border-radius:999px;padding:0 4px 0 10px;font-size:12px}
+.gpi .combo-chips li.bad{border-color:var(--warn,#a16207);color:var(--warn,#a16207);background:transparent}
+.gpi .combo-chips button{min-height:22px;padding:0 6px;border:0;border-radius:999px;color:inherit}
+.gpi .combo-list{position:absolute;z-index:5;left:0;right:0;margin:2px 0 0;padding:4px;list-style:none;max-height:240px;overflow:auto;background:var(--bg-elevated,#fff);border:1px solid var(--line);border-radius:6px;box-shadow:var(--shadow-md,0 4px 12px #0002)}
+.gpi .combo-list[hidden]{display:none}
+.gpi .combo-list li{display:flex;flex-direction:column;padding:6px 8px;border-radius:4px;cursor:pointer;color:var(--ink)}
+.gpi .combo-list li.active{background:var(--bg-hover,#f0f0f0)}
+.gpi .combo-list li[aria-selected=true]{color:var(--gpi-accent)}
+.gpi .combo-status,.gpi .combo-error{font-size:12px;color:var(--gpi-muted)}
+.gpi .combo-status:empty{display:none}
+.gpi .combo-error{color:var(--warn-text,var(--warn,#a16207))}
+.gpi .combo-free{margin-top:4px}
+.gpi .picker-owner{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;align-items:start}

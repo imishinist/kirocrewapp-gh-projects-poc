@@ -14,6 +14,7 @@ from backend.github import GitHubError, fetch_project, resolve, fetch_repository
 from backend.metrics import report
 from backend.store import Store, Syncing
 from backend.projects import validate, merge_projects, charts
+from backend import suggest
 
 ROOT = Path(__file__).resolve().parents[1]
 # Test-only: serves fixtures/ instead of GitHub (used by Playwright). Never offered to users.
@@ -67,6 +68,14 @@ class Handler(BaseHTTPRequestHandler):
             if FIXTURE and method != 'GET':
                 return self.send(403, {'error':'fixtureサーバーは読取専用です。'})
             q = {k:v[-1] for k,v in parse_qs(parsed.query).items()}
+            if path.startswith('/suggest/') and method == 'GET':
+                kind = path.removeprefix('/suggest/')
+                if kind not in ('owners', 'projects', 'repos'):
+                    return self.send(404, {'error':'見つかりません。'})
+                if FIXTURE:
+                    return self.send(200, {'items': suggest.fixture_items(ROOT/'fixtures/suggest.json', kind, q.get('q', ''), q.get('owner', ''))})
+                found = {'owners': lambda: suggest.owners(q.get('q', '')), 'projects': lambda: suggest.projects(q.get('owner', ''), q.get('q', '')), 'repos': lambda: suggest.repos(q.get('q', ''))}[kind]()
+                return self.send(200, {'items': found})
             if path == '/projects':
                 if method == 'GET':
                     return self.send(200, {'projects': STORE.projects(), 'fixture': FIXTURE})
