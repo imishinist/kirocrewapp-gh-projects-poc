@@ -16,20 +16,10 @@ from backend.store import Store, Syncing
 from backend.projects import validate, merge_projects, charts
 
 ROOT = Path(__file__).resolve().parents[1]
-DEMO = '--demo' in sys.argv
+# Test-only: serves fixtures/ instead of GitHub (used by Playwright). Never offered to users.
+FIXTURE = '--fixture' in sys.argv
 STORE = None
 SYNC_WAIT = 8  # seconds a request waits for a sync; the gateway proxy times out at 30s
-
-
-def project_template():
-    """Offer receipt defaults for the normal settings form; never auto-save."""
-    receipt = json.loads((ROOT/'fixtures/test-resources.json').read_text())
-    _, kind, owner, _, number = urlsplit(receipt['project']).path.split('/')
-    return dict(name='実テスト • Project13',
-                sources=[dict(kind='organization' if kind == 'orgs' else 'user', owner=owner, number=int(number))],
-                repos=['https://github.com/'+r for r in receipt['repos']],
-                iterationField='ITERATION:Sprint', numeric='', enum='SINGLE_SELECT:Checkpoint',
-                statusField='SINGLE_SELECT:Status', milestoneRepo='https://github.com/'+receipt['repos'][0])
 
 
 def authorized(header, method, target, body):
@@ -71,15 +61,15 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 <= length <= 65536:
                 return self.send(413, {'error':'リクエストが大きすぎます。'})
             raw = self.rfile.read(length)
-            if not DEMO and not authorized(self.headers.get('X-KiroCrew-Proxy', ''), method, self.path, raw):
+            if not FIXTURE and not authorized(self.headers.get('X-KiroCrew-Proxy', ''), method, self.path, raw):
                 return self.send(401, {'error':'gateway署名が必要です。'})
             path = parsed.path.removeprefix('/api')
-            if DEMO and method != 'GET':
-                return self.send(403, {'error':'公開デモは読取専用です。'})
+            if FIXTURE and method != 'GET':
+                return self.send(403, {'error':'fixtureサーバーは読取専用です。'})
             q = {k:v[-1] for k,v in parse_qs(parsed.query).items()}
             if path == '/projects':
                 if method == 'GET':
-                    return self.send(200, {'projects': STORE.projects(), 'projectTemplate': None if DEMO else project_template()})
+                    return self.send(200, {'projects': STORE.projects(), 'fixture': FIXTURE})
                 value = validate(json.loads(raw))
                 previous = next((p for p in STORE.projects() if p['id'] == value['id']), None)
                 if previous:
@@ -94,11 +84,11 @@ class Handler(BaseHTTPRequestHandler):
                     value = validate(dict(name='catalog', sources=json.loads(q.get('sources', '[]'))))
                 else:
                     value = next((v for v in STORE.projects() if v['id'] == q.get('id')), None)
-                    if value is None and q.get('id') != 'demo':
+                    if value is None and not (FIXTURE and q.get('id') == 'demo'):
                         return self.send(404, {'error':'projectが見つかりません。'})
                     if value is None:
                         value = json.loads((ROOT/'fixtures/demo-project.json').read_text())['selection']
-                demo = value['id'] == 'demo' or DEMO
+                demo = FIXTURE
                 if demo:
                     fixture = json.loads((ROOT/'fixtures/demo-project.json').read_text())
                     data = fixture['data']
@@ -127,12 +117,12 @@ class Handler(BaseHTTPRequestHandler):
                         packet.update(stale=True, warning='マイルストーンは前回の同期値です。')
                 computed = charts(data, selection, observations, fixture['now'] if demo else None, None if demo else STORE, '' if demo else key)
                 if demo:
-                    computed.update(evidence='デモ • 架空データ・架空履歴 / '+fixture['now'][:10]+'基準（Asia/Tokyo）。バーンは現在の割当・数値による再構成。予定とStatusはデモ専用の架空スナップショットです。実測履歴ではありません。')
+                    computed.update(evidence='fixture • 架空データ・架空履歴 / '+fixture['now'][:10]+'基準（Asia/Tokyo）。バーンは現在の割当・数値による再構成。予定とStatusはfixture専用の架空スナップショットです。実測履歴ではありません。')
                 return self.send(200, dict(**packet, **computed, observations=observations))
             if path == '/report' and method == 'GET':
                 q = {k:v[-1] for k,v in parse_qs(parsed.query).items()}
                 selection = json.loads(q.get('selection','{}'))
-                if q.get('demo', 'true') == 'true' or DEMO:
+                if FIXTURE:
                     data = json.loads((ROOT/'fixtures/demo.json').read_text())
                     packet = dict(data=data, stale=False, syncedAt=None)
                     key = 'demo'
@@ -176,6 +166,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    folder = Path(os.environ.get('KIROCREW_APP_DATA_DIR', Path(os.environ.get('KIROCREW_HOME', ROOT))/'apps'/'gh-projects-insights'/'data')) if not DEMO else ROOT/'data'
+    folder = Path(os.environ.get('KIROCREW_APP_DATA_DIR', Path(os.environ.get('KIROCREW_HOME', ROOT))/'apps'/'gh-projects-insights'/'data')) if not FIXTURE else ROOT/'data'
     STORE = Store(folder/'projects.sqlite3')
     ThreadingHTTPServer(('127.0.0.1', int(os.environ.get('PORT','8791'))), Handler).serve_forever()

@@ -9,7 +9,7 @@ from backend.metrics import day, closed_at, weight, report
 from backend.scope_report import scope_report
 from backend.planned import planned_row
 
-MAX_GROUPS, MAX_GROUP_EPICS = 20, 100
+MAX_GROUPS, MAX_GROUP_EPICS, MAX_EPIC_ORDER = 20, 100, 500
 
 
 def validate(value):
@@ -37,6 +37,7 @@ def validate(value):
         if not isinstance(value.get(key, ''), str) or len(value.get(key, '')) > 300:
             raise ValueError(key)
     value['epicGroups'] = validate_groups(value.get('epicGroups', []))
+    value['epicOrder'] = validate_order(value.get('epicOrder', []))
     if type(value.get('sprintDays', 14)) is not int or not 1 <= value.get('sprintDays', 14) <= 366:
         raise ValueError('sprintDays')
     return value
@@ -62,6 +63,23 @@ def validate_groups(groups):
         names.add(name)
         result.append(dict(name=name, epics=list(dict.fromkeys(epics))))
     return result
+
+
+def validate_order(order):
+    """epicOrder: [str], epics in the order users pick them. A missing key means no custom order.
+
+    Like epic groups, names are not checked against the current options; charts() ignores unknown ones.
+    """
+    if not isinstance(order, list) or len(order) > MAX_EPIC_ORDER or not all(isinstance(e, str) and 1 <= len(e) <= 300 for e in order):
+        raise ValueError('epicOrder')
+    return list(dict.fromkeys(order))
+
+
+def order_epics(epics, order):
+    """Epics named in `order` first (in that order), then the rest in their given order (new epics go last)."""
+    known = set(epics)
+    first = [e for e in order if e in known]
+    return first + [e for e in epics if e not in set(first)]
 
 
 def merge_projects(packets):
@@ -162,6 +180,8 @@ def charts(data, selection, observations, now=None, plan_store=None, project_key
     enum = selection.get('enum', '')
     enum_field = next((f for f in data['fields'] if f['id'] == enum), {})
     epics = sorted({i['fields'].get(enum) or '未設定' for i in issues} | {o['name'] for o in enum_field.get('options', [])})
+    epic_order = selection.get('epicOrder') or []
+    epics = order_epics(epics, epic_order)
     epic = selection.get('epic') or (epics[0] if epics else '')
     group_defs = selection.get('epicGroups') or []
     group_names = [g['name'] for g in group_defs]
@@ -183,7 +203,7 @@ def charts(data, selection, observations, now=None, plan_store=None, project_key
     release_issues = [i for i in data.get('milestoneIssues', data['issues']) if (i.get('milestone') or {}).get('id') == milestone and i['repo'] == milestone_repo]
     current_issues = [i for i in issues if i['fields'].get(iteration_field) == selection['iteration']] if selection['iteration'] else []
     unit = next((f['name'] for f in data['fields'] if f['id'] == numeric), 'issue件数')
-    return dict(report=result, currentIteration=selection['iteration'], epics=epics, epic=epic, milestones=list(milestones.values()), milestone=milestone,
+    return dict(report=result, currentIteration=selection['iteration'], epics=epics, epicOrderUnknown=[e for e in epic_order if e not in known_epics], epic=epic, milestones=list(milestones.values()), milestone=milestone,
                 scopes=dict(unit=unit, project=len(issues), iteration=len(current_issues) if selection['iteration'] else None, epic=len(epic_issues), group=len(group_issues), release=len(release_issues), releaseRepo=milestone_repo),
                 epicBurn=burndown_series(epic_issues, shown, today, tz, numeric) if enum else [],
                 epicReport=scope_report(epic_issues, today, tz, numeric) if enum else None,

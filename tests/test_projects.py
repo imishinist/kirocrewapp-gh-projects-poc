@@ -224,3 +224,33 @@ class ReleaseBurndownTests(BurndownFeedbackTests):
         stamp = datetime(2026,12,7,tzinfo=timezone.utc).timestamp()
         result = charts(self.data, self.selection, [dict(at=stamp,fields=['epic','points'],issues=observed)], '2026-12-28')
         self.assertEqual(result['releaseBurn'], self.rows())
+
+
+class EpicOrderTests(unittest.TestCase):
+    def setUp(self):
+        self.merged = merge_projects([json.loads((ROOT/'fixtures/demo.json').read_text())])
+        self.selection = dict(iterationField='ITERATION:Sprint', enum='SINGLE_SELECT:チェックポイント', statusField='SINGLE_SELECT:Status')
+        self.base = charts(self.merged, self.selection, [], '2026-12-25')
+
+    def test_missing_key_keeps_existing_behaviour(self):
+        project = validate(dict(name='n', sources=[dict(owner='o', kind='user', number=1)]))
+        self.assertEqual(project['epicOrder'], [])
+        self.assertEqual(self.base['epics'], sorted(self.base['epics']))
+        self.assertEqual(self.base['epicOrderUnknown'], [])
+
+    def test_order_comes_first_new_epics_last_unknown_ignored(self):
+        names = self.base['epics']
+        order = ['消えたepic', names[2], names[0]]
+        result = charts(self.merged, dict(self.selection, epicOrder=order), [], '2026-12-25')
+        self.assertEqual(result['epics'], [names[2], names[0]] + [n for n in names if n not in (names[2], names[0])])
+        self.assertEqual(result['epicOrderUnknown'], ['消えたepic'])
+        self.assertEqual(result['epic'], names[2])  # default epic is the first in the configured order
+        chosen = charts(self.merged, dict(self.selection, epicOrder=order, epic=names[1]), [], '2026-12-25')
+        self.assertEqual(chosen['epic'], names[1])
+
+    def test_validate_dedupes_and_rejects_bad_values(self):
+        base = dict(name='n', sources=[dict(owner='o', kind='user', number=1)])
+        self.assertEqual(validate(dict(base, epicOrder=['b', 'a', 'b']))['epicOrder'], ['b', 'a'])
+        for bad in ('a', [1], [''], ['y' * 301], [str(n) for n in range(501)]):
+            with self.assertRaises(ValueError):
+                validate(dict(base, epicOrder=bad))

@@ -21,7 +21,7 @@ test('manifest entry builds, imports and renders inside the API provider',async(
  expect(errors).toEqual([])
  expect(rawImports).toBe(1)
  await expect(page.locator('.recharts-wrapper')).toHaveCount(8)
- await page.getByRole('combobox',{name:'デモの集計'}).selectOption('NUMBER:ストーリーポイント')
+ await page.getByRole('combobox',{name:'fixtureの集計'}).selectOption('NUMBER:ストーリーポイント')
  await expect(page.getByRole('row',{name:'12月 後半 20 10',exact:false})).toBeVisible()
  expect(await page.evaluate(()=>typeof (globalThis as any).process)).toBe('undefined')
  expect(errors).toEqual([])
@@ -140,7 +140,7 @@ test('demo count and Number show fixed values, weekend, choices and five graphs'
  await expect(page.getByRole('combobox',{name:'プロジェクト',exact:true})).toHaveValue('demo')
  await expect(page.locator('.recharts-wrapper')).toHaveCount(8)
  await expect(page.getByRole('row',{name:'12月 後半 6 3',exact:false})).toBeVisible()
- await page.getByRole('combobox',{name:'デモの集計'}).selectOption('NUMBER:ストーリーポイント')
+ await page.getByRole('combobox',{name:'fixtureの集計'}).selectOption('NUMBER:ストーリーポイント')
  await expect(page.getByRole('row',{name:'12月 後半 20 10',exact:false})).toBeVisible()
  await page.getByText('日別の値',{exact:true}).click()
  for(const d of ['2026-12-18','2026-12-19','2026-12-20']){

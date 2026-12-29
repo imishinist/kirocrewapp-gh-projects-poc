@@ -87,7 +87,7 @@ class DemoApiTests(unittest.TestCase):
             store = Store(Path(folder)/'isolated.sqlite3')
             config = dict(id='user-project',name='kept',sources=[])
             store.save_project(config)
-            with patch.object(server,'STORE',store), patch.object(server,'authorized',return_value=True), patch.object(server,'fetch_project',side_effect=AssertionError('GitHub')), patch.object(store,'sync',side_effect=AssertionError('sync')), patch.object(store,'save_project',side_effect=AssertionError('settings')), patch.object(store,'observations',side_effect=AssertionError('observations')):
+            with patch.object(server,'FIXTURE',True), patch.object(server,'STORE',store), patch.object(server,'authorized',return_value=True), patch.object(server,'fetch_project',side_effect=AssertionError('GitHub')), patch.object(store,'sync',side_effect=AssertionError('sync')), patch.object(store,'save_project',side_effect=AssertionError('settings')), patch.object(store,'observations',side_effect=AssertionError('observations')):
                 packet = json.load(urlopen(self.url+'/api/project-report?id=demo'))
             self.assertEqual(store.projects(),[config])
             with store.connect() as db:

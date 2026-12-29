@@ -48,7 +48,7 @@ test('production selections reach the API and numbers; epic and refresh keep cha
  let documents=0;page.on('request',r=>{if(r.isNavigationRequest())documents++})
  await page.goto('/e2e/artifact.html')
  await expect(page.getByRole('row',{name:'12月 後半 20 10',exact:false})).toBeVisible()
- await page.getByRole('combobox',{name:'デモの集計'}).selectOption('')
+ await page.getByRole('combobox',{name:'fixtureの集計'}).selectOption('')
  await expect(page.getByRole('row',{name:'12月 後半 6 3',exact:false})).toBeVisible()
  expect(f.calls.at(-1).selection.numeric).toBe('')
  const epic=page.locator('[data-panel=epic]')
@@ -126,12 +126,12 @@ test('reverse replies cannot restore an old epic; failed saves retain choices ac
 // Isolated transport/storage; calculations still use the real fixture API.
 async function settingsFixture(page:Page,existing:boolean){
  const demo=await (await page.request.get('/api/project-report?id=demo')).json()
- const template={name:'実テスト • Project13',sources:[{kind:'user',owner:'imishinist',number:13}],repos:['https://github.com/demo/api','https://github.com/demo/web'],iterationField:'ITERATION:Sprint',numeric:'',enum:'SINGLE_SELECT:チェックポイント',statusField:'SINGLE_SELECT:Status',milestoneRepo:'https://github.com/demo/api'}
+ const template={name:'新規テストProject',sources:[{kind:'user',owner:'owner',number:13}],repos:['https://github.com/demo/api','https://github.com/demo/web'],iterationField:'ITERATION:Sprint',numeric:'',enum:'SINGLE_SELECT:チェックポイント',statusField:'SINGLE_SELECT:Status',milestoneRepo:'https://github.com/demo/api'}
  let saved:any[]=existing?[{...template,id:'keep',name:'Keep',sources:[{kind:'user',owner:'owner',number:1}]}]:[]
  const original=JSON.stringify(saved),posts:any[]=[],calls:any[]=[],replies:any[]=[]
  let fail=false,holdNext=false,release:()=>void=()=>{}
  await page.route('**/api/projects',async route=>{
-  if(route.request().method()==='GET')return route.fulfill({json:{projects:saved,projectTemplate:template}})
+  if(route.request().method()==='GET')return route.fulfill({json:{projects:saved,fixture:true}})
   const body=route.request().postDataJSON();posts.push(body)
   if(fail)return route.fulfill({status:503,json:{error:'fixture save failure'}})
   const value={...body,id:body.id||'saved13'},old=saved.find(p=>p.id===value.id)
@@ -153,19 +153,27 @@ async function settingsFixture(page:Page,existing:boolean){
  return {template,posts,calls,replies,original,saved:()=>saved,setFail:(v:boolean)=>{fail=v},hold:()=>{holdNext=true},release:()=>release()}
 }
 
-for(const existing of [false,true])test(`settings flow saves receipt as an ordinary editable project; existing=${existing}`,async({page})=>{
+for(const existing of [false,true])test(`settings flow saves a newly created project as an ordinary editable project; existing=${existing}`,async({page})=>{
  const f=await settingsFixture(page,existing);await production(page);await page.goto('/e2e/artifact.html')
  const picker=page.getByRole('combobox',{name:'プロジェクト',exact:true})
  await expect(picker).toHaveValue(existing?'keep':'demo')
  await expect(picker.locator('option[value="test-resources"]')).toHaveCount(0)
  await page.getByRole('button',{name:'設定',exact:true}).click()
- await page.getByRole('button',{name:'実テストProject13を入力'}).click()
- await expect(page.getByLabel('GitHub Projects URL')).toHaveValue('https://github.com/users/imishinist/projects/13')
+ // Nothing is pre-filled: there is no built-in Project13/test template.
+ await expect(page.getByRole('button',{name:/Project13/})).toHaveCount(0)
+ await page.getByRole('button',{name:'projectを作成'}).click()
+ await page.getByLabel('名称',{exact:true}).fill(f.template.name)
+ await page.getByLabel('GitHub Projects URL').fill('https://github.com/users/owner/projects/13')
+ await page.getByLabel('GitHub Repository URL').fill(f.template.repos.join('\n'))
  expect(f.posts).toHaveLength(0)
  expect(JSON.stringify(f.saved())).toBe(f.original)
  await page.getByRole('button',{name:'フィールドを読取'}).click()
+ await page.getByRole('combobox',{name:'iterationフィールド',exact:true}).selectOption('ITERATION:Sprint')
+ await page.getByRole('combobox',{name:'epicフィールド',exact:true}).selectOption('SINGLE_SELECT:チェックポイント')
+ await page.getByRole('combobox',{name:'Statusフィールド',exact:true}).selectOption('SINGLE_SELECT:Status')
+ await page.getByLabel('マイルストーンのrepo').selectOption('https://github.com/demo/api')
  await page.getByRole('combobox',{name:'集計',exact:true}).selectOption('NUMBER:ストーリーポイント')
- if(existing)await page.screenshot({path:test.info().outputPath('settings-project13-form.png')})
+ if(existing)await page.screenshot({path:test.info().outputPath('settings-new-project-form.png')})
  f.setFail(true)
  await page.getByRole('button',{name:'設定を保存'}).click()
  await expect(page.getByRole('alert')).toContainText('fixture save failure')
@@ -185,7 +193,6 @@ for(const existing of [false,true])test(`settings flow saves receipt as an ordin
  await expect.poll(()=>f.saved().find(p=>p.id==='saved13').epic).toBe('更新')
  await page.getByRole('button',{name:'設定',exact:true}).click()
  await expect(page.getByLabel('名称',{exact:true})).toHaveValue(f.template.name)
- await page.getByRole('button',{name:'実テストProject13を入力'}).click()
  await page.getByRole('button',{name:'設定を保存'}).click()
  await expect(page.getByText('保存しました',{exact:true})).toBeVisible()
  expect(f.saved().filter(p=>p.sources[0].number===13)).toHaveLength(1)
@@ -193,7 +200,7 @@ for(const existing of [false,true])test(`settings flow saves receipt as an ordin
  await page.reload()
  await expect(picker).toHaveValue('saved13')
  await expect(page.getByRole('combobox',{name:'epic',exact:true})).toHaveValue('更新')
- if(existing)await page.screenshot({path:test.info().outputPath('settings-project13-dashboard.png')})
+ if(existing)await page.screenshot({path:test.info().outputPath('settings-new-project-dashboard.png')})
  await page.getByRole('button',{name:'設定',exact:true}).click()
  await expect(page.getByLabel('名称',{exact:true})).toHaveValue(f.template.name)
  if(existing)expect(JSON.stringify(f.saved().filter(p=>p.id==='keep'))).toBe(f.original)
@@ -236,7 +243,7 @@ test('settings revisions discard old choices and delayed packets without destroy
  await expect(page.getByRole('combobox',{name:'集計単位'})).toHaveValue('')
  expect(await page.locator('[data-panel=epic] details').evaluate(n=>(n as HTMLDetailsElement).open)).toBe(true)
  expect(await page.evaluate(()=>(window as any).charts.map((n:any,i:number)=>n.isConnected&&n===document.querySelectorAll('.recharts-wrapper')[i]))).toEqual([true,true,true,true,false,false,false,false]) // no group and no milestone in the saved settings: the group card (2 charts) and the release report are unmounted; velocity shifts up
- await picker.selectOption('demo');await expect(page.locator('.notice strong')).toHaveText('デモ • 架空データ')
+ await picker.selectOption('demo');await expect(page.locator('.notice strong')).toHaveText('fixture • 架空データ')
  await picker.selectOption('keep');await expect(page.getByText('表示中: Changed',{exact:true})).toBeVisible()
  await page.reload();await expect(picker).toHaveValue('keep')
  await expect(page.getByRole('combobox',{name:'集計単位'})).toHaveValue('')
@@ -268,7 +275,7 @@ for(const returnEarly of [false,true])test(`first uncached project keeps nodes, 
  await project.selectOption('B')
  await expect(page.locator('.recharts-wrapper')).toHaveCount(8)
  await expect(page.getByText('読取先: Project B / 表示中: Project A（前の値）',{exact:true})).toBeVisible()
- await expect(page.getByRole('combobox',{name:'デモの集計'})).toBeDisabled()
+ await expect(page.getByRole('combobox',{name:'fixtureの集計'})).toBeDisabled()
  for(const name of ['burn','epic','release','velocity'])await expect(page.locator(`[data-panel=${name}]`)).toHaveAttribute('aria-busy','true')
  expect(await state()).toEqual({nodes:Array(8).fill(true),open:true,scroll:0})
  if(returnEarly)await project.selectOption('A')

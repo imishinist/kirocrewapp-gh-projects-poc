@@ -4,18 +4,20 @@ const project={id:'A',name:'Project A',sources:[],repos:[],iterationField:'ITERA
 
 test('cached cards stay on screen while the data refreshes, then are replaced',async({page})=>{
  const demo=await (await page.request.get('/api/project-report?id=demo')).json()
- let release:()=>void=()=>{},calls=0
+ let release:()=>void=()=>{},calls=0,held=false
+ // release() before the route handler is parked would be a no-op and leave the request hanging (the old flake): wait for it.
+ const go=async()=>{await expect.poll(()=>held).toBe(true);held=false;release()}
  await page.route('**/api/projects',r=>r.fulfill({json:{projects:[project]}}))
  await page.route('**/api/project-report?**',async route=>{
   calls++
-  await new Promise<void>(resolve=>{release=resolve})
+  await new Promise<void>(resolve=>{release=resolve;held=true})
   // The second read answers with a different total so the replacement is observable.
   await route.fulfill({json:{...demo,syncedAt:calls>1?1798167600:1790000000,scopes:{...demo.scopes,project:calls>1?99:demo.scopes.project}}})
  })
  await page.goto('/')
  await expect(page.getByRole('heading',{name:'バーンダウン',exact:true})).toHaveCount(0)
  await expect(page.getByText('読取中…').first()).toBeVisible() // no cache yet: only the first load shows a placeholder
- release()
+ await go()
  await expect(page.getByRole('heading',{name:'バーンダウン',exact:true})).toBeVisible()
  await expect(page.getByTestId('stale-note')).toHaveCount(0)
  await page.reload()
@@ -25,7 +27,7 @@ test('cached cards stay on screen while the data refreshes, then are replaced',a
  await expect(page.getByTestId('stale-note')).toContainText('前回取得したデータ')
  await expect(page.locator('[data-panel=velocity] .scope')).toContainText(`${demo.scopes.project}件`)
  await page.screenshot({path:(process.env.KIROCREW_SCRATCH||'/tmp')+'/swr-cached-while-loading.png'})
- release()
+ await go()
  await expect(page.getByTestId('stale-note')).toHaveCount(0)
  await expect(page.locator('[data-panel=velocity] .scope')).toContainText('99件')
  await expect(page.getByText('最終同期:')).toBeVisible()

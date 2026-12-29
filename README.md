@@ -82,8 +82,8 @@ kirocrew app enable gh-projects-insights
 ```
 
 導入時に自動で`npm ci && npm run build`します。権限カードを確認し、
-Projects Insightを開きます。最初はデモです。実データはGitHubを選び、
-所有者・User/Organization・Project番号を入力して表示します。
+Projects Insightを開き、「設定」からGitHub ProjectsのURLを入力してprojectを作成します。
+既定で選べるデモ・テスト用のprojectはありません。
 backendを動かすホストで `gh auth login` を実行してください。
 private repoにはrepo、Projects読取にはread:project（またはproject）が必要です。
 通常の動作は読取のみ。tokenをブラウザに渡しません。
@@ -93,23 +93,20 @@ backendは127.0.0.1にのみbindします。
 dataはアプリ専用フォルダのSQLite。個人repo情報を含むので共有しないでください。
 目標を消すには同じ月・項目の値を0で保存します。
 
-## 公開可能なfixtureデモ（外部公開不要）
+## テスト用fixtureサーバー（開発者向け・UIには出ません）
 
-別々の端末で実行します。いずれもloopbackのみです。
+e2eとPythonテストだけが使います。画面の選択肢や既定値には出ません。
+`backend/server.py --fixture` はGitHubを読まず `fixtures/` の架空データだけを返し、全POSTを拒否します。
+loopbackのみで、Playwrightが自動で起動します（`ui/playwright.config.ts`）。
+通常のserverでは `id=demo` は404です。
 
-```sh
-python3 backend/server.py --demo
-```
+## epicの並び順とepic group
 
-```sh
-cd ui
-npx vite --config vite.preview.config.ts --host 127.0.0.1
-```
-
-デモURL: http://127.0.0.1:5173 。架空の18issue、2repo、同じissue番号、
-0ポイント、未設定、reopenを含みます。基準日は2026-12-25固定。
-デモserverは常にfixtureのみを返し、全POSTを拒否します。
-Crew上のデモは月次目標の保存を試せますが、GitHubには書きません。
+設定の「epicの並び順」で、上へ/下へボタン（キーボードで操作可）により順序を決めます。
+ダッシュボードのepic選択とepic groupの候補はこの順で並び、並びにない新しいepicは末尾です。
+現在の選択肢にないepicは並びでは無視され、設定画面に印と削除ボタンが出ます。
+保存形式は `epicOrder: [名前]`（無いデータは従来どおり名前順）。
+epicフィールドを変えても並びは消しません（名前が合うものだけが効きます）。
 
 ## 履歴と予測の読み方
 
@@ -139,7 +136,7 @@ Crew上のデモは月次目標の保存を試せますが、GitHubには書き�
 ## APIとcache
 
 GET `/apps/gh-projects-insights/api/report`:
-`demo=true` または `demo=false&owner=...&kind=user&number=13`。
+`demo=false&owner=...&kind=user&number=...`（旧「以前の指標」用。`demo=true` はfixtureサーバーのみ）。
 `selection` はJSON（iterationField / iteration / numeric / enum / timezone / repos）。
 POST `/apps/gh-projects-insights/api/goals`: project、field、checkpoint、month、amount。
 
@@ -156,7 +153,8 @@ GitHubのrate-limit/接続失敗は自動連打せず、前回の完全なcache�
 
 `scripts/seed_test.py --confirm-test-only` のみテストデータを書きます。
 この作業で作成したProject #13と専用repo以外へは書きません。
-履歴日付を偽装しません。公開デモfixtureと実GitHubは別物です。
+履歴日付を偽装しません。テスト用fixtureと実GitHubは別物です。
+`fixtures/test-resources.json` は `seed_test.py` の控えで、アプリは読みません。
 
 ## SDK確認元
 

@@ -34,7 +34,7 @@ d['fields'][0]['configuration']['iterations'].append(dict(id='future',title='Fut
 s=dict(iterationField='sprint',iteration='i1',enum='epic',numeric=sys.argv[1],milestone='release',milestoneRepo='https://github.com/demo/api')
 print(json.dumps(dict(data=d,**charts(d,s,[],'2026-12-28'))))
 `,numeric],{cwd:'..',encoding:'utf8'}))
-  await page.route('**/api/projects',route=>route.fulfill({json:{projects:[]}}))
+  await page.route('**/api/projects',route=>route.fulfill({json:{projects:[],fixture:true}}))
   await page.route('**/api/project-report?**',route=>route.fulfill({json:data}))
   await production(page)
   const epic=section(page,'epicバーンダウン'),release=section(page,'リリースバーンダウン')
@@ -72,7 +72,7 @@ test('40 issue demo shows additions and consumption in both releases, count and 
  await production(page)
  const release=section(page,'リリースバーンダウン')
  for(const numeric of ['', 'NUMBER:ストーリーポイント']){
-  await page.getByRole('combobox',{name:'デモの集計'}).selectOption(numeric)
+  await page.getByRole('combobox',{name:'fixtureの集計'}).selectOption(numeric)
   for(const milestone of ['demo-m1','demo-m2']){
    await page.getByRole('combobox',{name:'マイルストーン',exact:true}).selectOption(milestone)
    const expected=numeric?(milestone==='demo-m1'?[[31,23,-31,28],[31,31,-62,28],[11,31,-73,8],[0,8,-73,0],[0,0,-73,0]]:[[0,0,0,0],[0,0,0,0],[20,0,-20,20],[31,18,-51,33],[11,23,-62,21]]):(milestone==='demo-m1'?[[8,7,-8,7],[8,8,-16,7],[2,8,-18,1],[0,1,-18,0],[0,0,-18,0]]:[[0,0,0,0],[0,0,0,0],[6,0,-6,6],[8,6,-14,8],[2,5,-16,5]])
