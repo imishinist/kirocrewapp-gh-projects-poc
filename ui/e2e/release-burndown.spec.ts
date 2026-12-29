@@ -49,7 +49,7 @@ print(json.dumps(dict(data=d,**charts(d,s,[],'2026-12-28'))))
   }
   await expect(release.getByText('過去のmilestone割当・数値変更は不明です。',{exact:false})).toHaveCount(0) // an explanation: only inside the closed tooltip
   await release.getByRole('button',{name:'リリースバーンダウンの説明'}).click()
-  await expect(release.getByRole('tooltip')).toContainText('過去のmilestone割当・数値変更は不明です。')
+  await expect(page.getByRole('tooltip')).toContainText('過去のmilestone割当・数値変更は不明です。')
   await page.keyboard.press('Escape')
   for(const width of [1440,390]){
    await page.setViewportSize({width,height:1000})

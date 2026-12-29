@@ -80,3 +80,4 @@
 .gpi .progress-table progress{width:110px;height:10px;vertical-align:middle;margin-right:8px}
 .gpi .progress-table .pct{font-weight:600}
 .gpi .progress-table .no-forecast{color:var(--gpi-muted)}
+.gpi.gpi-portal{padding:0;min-height:0;background:none;margin:0;display:contents}

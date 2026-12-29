@@ -149,9 +149,9 @@ test('the explanation lives in the info button; always-visible text is state onl
  await open(page,generate(4,4))
  await expect(card(page).getByText('直近28日の完了ペース',{exact:false})).toHaveCount(0)
  await card(page).getByRole('button',{name:'進捗一覧の説明'}).click()
- await expect(card(page).getByRole('tooltip')).toContainText('下の詳細カードと同じ計算')
- await expect(card(page).getByRole('tooltip')).toContainText('現在のスコープのissueの作成日から再構成')
- await expect(card(page).getByRole('tooltip')).toContainText('現在のIterationまで')
+ await expect(page.getByRole('tooltip')).toContainText('下の詳細カードと同じ計算')
+ await expect(page.getByRole('tooltip')).toContainText('現在のスコープのissueの作成日から再構成')
+ await expect(page.getByRole('tooltip')).toContainText('現在のIterationまで')
  await page.keyboard.press('Escape')
 })
 
@@ -210,15 +210,84 @@ test('an info button at the very left edge opens its popover inside the viewport
  expect(q.left).toBeGreaterThanOrEqual(0);expect(q.right).toBeLessThanOrEqual(360)
 })
 
-test('popover is corrected when an ancestor shifts position:fixed (transform)',async({page})=>{
- await page.setViewportSize({width:360,height:800})
+const hostLike:Record<string,string>={
+ transform:'transform:translate(-70px,25px)',
+ scale:'transform:scale(.8);transform-origin:0 0',
+ 'overflow hidden':'overflow:hidden;height:600px;position:relative',
+ 'overflow auto':'overflow:auto;height:500px;position:relative',
+ 'filter+contain':'filter:drop-shadow(0 0 1px #000);contain:layout paint',
+ 'all of them':'transform:translate(-30px,15px) scale(.9);transform-origin:0 0;overflow:auto;height:560px;filter:blur(0);contain:paint',
+}
+for(const width of [360,768,1280])for(const [name,css] of Object.entries(hostLike)){
+ test(`popover stays on screen next to the button under host-like ancestor (${name}) at ${width}px`,async({page})=>{
+  await page.setViewportSize({width,height:800})
+  await open(page,generate(4,4))
+  await page.locator('#root').evaluate((e,c)=>{const w=document.createElement('div');w.setAttribute('style',c);e.parentElement!.insertBefore(w,e);w.appendChild(e)},css)
+  const buttons=page.locator('.gpi .info-btn'),count=await buttons.count()
+  const picks=[0,Math.floor(count/2),count-1]
+  for(const n of picks){
+   const b=buttons.nth(n)
+   if(!await b.isVisible())continue
+   await b.scrollIntoViewIfNeeded()
+   await b.click()
+   const pop=page.getByRole('tooltip');await expect(pop).toBeVisible()
+   const box=await pop.evaluate(e=>{const x=e.getBoundingClientRect();return {l:x.left,r:x.right,t:x.top,b:x.bottom,vw:document.documentElement.clientWidth,vh:innerHeight,inBody:e.closest('.gpi-portal')?.parentElement===document.body}})
+   const bb=(await b.boundingBox())!
+   const ctx=`${name} #${n}`
+   expect(box.inBody,ctx).toBe(true)
+   expect(box.l,ctx).toBeGreaterThanOrEqual(0);expect(box.r,ctx).toBeLessThanOrEqual(box.vw)
+   expect(box.t,ctx).toBeGreaterThanOrEqual(0);expect(box.b,ctx).toBeLessThanOrEqual(box.vh)
+   // vertically adjacent to the button (below, or above when there is no room)
+   const gap=box.t>=bb.y?box.t-(bb.y+bb.height):bb.y-box.b
+   expect(gap,ctx).toBeLessThanOrEqual(12)
+   expect(box.l<=bb.x+bb.width&&box.r>=bb.x,ctx).toBe(true)
+   await page.keyboard.press('Escape')
+  }
+ })
+}
+
+// Zoom/scale on <html> or <body> itself (host UI scale): a portal under <body> cannot escape these.
+const rootLike:Record<string,[string,string]>={
+ 'html zoom 1.25':['html','zoom:1.25'],
+ 'html zoom .8':['html','zoom:.8'],
+ 'body zoom 1.5':['body','zoom:1.5'],
+ 'body scale .8':['body','transform:scale(.8);transform-origin:0 0'],
+}
+for(const width of [360,1280])for(const [name,[sel,css]] of Object.entries(rootLike)){
+ test(`popover stays on screen next to the button with ${name} at ${width}px`,async({page})=>{
+  await page.setViewportSize({width,height:800})
+  await open(page,generate(4,4))
+  await page.evaluate(([s,c])=>{(s==='html'?document.documentElement:document.body).setAttribute('style',c)},[sel,css])
+  const buttons=page.locator('.gpi .info-btn'),count=await buttons.count()
+  for(const n of [0,Math.floor(count/2),count-1]){
+   const b=buttons.nth(n)
+   if(!await b.isVisible())continue
+   await b.scrollIntoViewIfNeeded();await b.click()
+   const pop=page.getByRole('tooltip');await expect(pop).toBeVisible()
+   const box=await pop.evaluate(e=>{const x=e.getBoundingClientRect();return {l:x.left,r:x.right,t:x.top,b:x.bottom,vw:innerWidth,vh:innerHeight}})
+   const bb=(await b.boundingBox())!,ctx=`${name} #${n} ${JSON.stringify(box)} btn ${JSON.stringify(bb)}`
+   expect(box.l,ctx).toBeGreaterThanOrEqual(-1);expect(box.r,ctx).toBeLessThanOrEqual(box.vw+1)
+   expect(box.t,ctx).toBeGreaterThanOrEqual(-1);expect(box.b,ctx).toBeLessThanOrEqual(box.vh+1)
+   const gap=box.t>=bb.y?box.t-(bb.y+bb.height):bb.y-box.b
+   expect(gap,ctx).toBeLessThanOrEqual(14)
+   expect(box.l<=bb.x+bb.width+1&&box.r>=bb.x-1,ctx).toBe(true)
+   await page.keyboard.press('Escape')
+  }
+ })
+}
+
+// The app inside a narrow iframe of a wide page (host side panel).
+test('popover stays on screen inside a narrow iframe',async({page})=>{
+ await page.setViewportSize({width:1280,height:800})
  await open(page,generate(4,4))
- for(const shift of ['translate(-70px,25px)','translate(50px,-10px)']){
-  await page.locator('main.gpi').evaluate((e,s)=>{e.style.transform=s},shift)
-  const b=page.locator('.gpi .info-btn').first()
-  await b.click()
-  const r=await page.getByRole('tooltip').evaluate(e=>{const x=e.getBoundingClientRect();return {left:x.left,right:x.right,top:x.top}})
-  expect(r.left,shift).toBeGreaterThanOrEqual(0);expect(r.right,shift).toBeLessThanOrEqual(360);expect(r.top).toBeGreaterThanOrEqual(0)
+ await page.evaluate(()=>{document.body.innerHTML='<iframe id="f" src="/e2e/artifact.html" style="position:absolute;left:300px;top:0;width:360px;height:760px;border:1px solid red"></iframe>'})
+ const f=page.frameLocator('#f')
+ await expect(f.getByRole('heading',{name:'Projects Insight',exact:true})).toBeVisible()
+ const buttons=f.locator('.gpi .info-btn'),count=await buttons.count()
+ for(const n of [0,Math.floor(count/2),count-1]){
+  const b=buttons.nth(n);await b.scrollIntoViewIfNeeded();await b.click()
+  const box=await f.getByRole('tooltip').evaluate(e=>{const x=e.getBoundingClientRect();return {l:x.left,r:x.right,vw:innerWidth}})
+  expect(box.l,`#${n} ${JSON.stringify(box)}`).toBeGreaterThanOrEqual(0);expect(box.r,`#${n}`).toBeLessThanOrEqual(box.vw)
   await page.keyboard.press('Escape')
  }
 })
