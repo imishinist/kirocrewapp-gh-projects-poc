@@ -47,7 +47,10 @@ print(json.dumps(dict(data=d,**charts(d,s,[],'2026-12-28'))))
    await expect(card.getByRole('rowheader',{name:'Future',exact:true})).toHaveCount(0) // iterations after the current one are not drawn
    await card.getByText(`${name}の数値（再構成）`,{exact:true}).click()
   }
-  await expect(release.getByText('過去のmilestone割当・数値変更は不明です。',{exact:false})).toBeVisible()
+  await expect(release.getByText('過去のmilestone割当・数値変更は不明です。',{exact:false})).toHaveCount(0) // an explanation: only inside the closed tooltip
+  await release.getByRole('button',{name:'リリースバーンダウンの説明'}).click()
+  await expect(release.getByRole('tooltip')).toContainText('過去のmilestone割当・数値変更は不明です。')
+  await page.keyboard.press('Escape')
   for(const width of [1440,390]){
    await page.setViewportSize({width,height:1000})
    await expect.poll(async()=>{
