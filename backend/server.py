@@ -14,6 +14,7 @@ from backend.github import GitHubError, fetch_project, resolve, fetch_repository
 from backend.metrics import report
 from backend.store import Store, Syncing
 from backend.projects import validate, merge_projects, charts
+from backend.gantt import fetch_gantt_project, merge_gantt
 from backend import suggest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,6 +89,16 @@ class Handler(BaseHTTPRequestHandler):
                             value[choice] = ''
                 STORE.save_project(value)
                 return self.send(200, value)
+            if path == '/gantt' and method == 'GET':
+                if FIXTURE:
+                    return self.send(200, dict(data=json.loads((ROOT/'fixtures/demo-gantt.json').read_text()), stale=False, syncedAt=None))
+                value = next((v for v in STORE.projects() if v['id'] == q.get('id')), None)
+                if value is None:
+                    return self.send(404, {'error':'projectが見つかりません。'})
+                key = 'gantt:' + hashlib.sha256(json.dumps(value['sources'], sort_keys=True).encode()).hexdigest()
+                def load_gantt():
+                    return merge_gantt([fetch_gantt_project(resolve(s['owner'], s['number'], s['kind'])) for s in value['sources']])
+                return self.send(200, STORE.sync_async(key, load_gantt, ttl=0 if q.get('refresh') == '1' else 300, wait=SYNC_WAIT))
             if path in ('/catalog', '/project-report') and method == 'GET':
                 if path == '/catalog':
                     value = validate(dict(name='catalog', sources=json.loads(q.get('sources', '[]'))))
