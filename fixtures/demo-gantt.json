@@ -1,0 +1,346 @@
+{
+ "title": "開発チーム / 架空デモ",
+ "url": "",
+ "omitted": 0,
+ "fields": [
+  {
+   "id": "DATE:開始日",
+   "name": "開始日",
+   "dataType": "DATE"
+  },
+  {
+   "id": "DATE:終了日",
+   "name": "終了日",
+   "dataType": "DATE"
+  },
+  {
+   "id": "ITERATION:Sprint",
+   "name": "Sprint",
+   "dataType": "ITERATION"
+  }
+ ],
+ "issues": [
+  {
+   "id": "I_1",
+   "number": 1,
+   "title": "[Epic] 物件登録の刷新",
+   "url": "https://github.com/demo/api/issues/1",
+   "state": "OPEN",
+   "repo": "demo/api",
+   "parent": null,
+   "blockedBy": [],
+   "blockedByTotal": 0,
+   "dates": {
+    "DATE:開始日": "2026-12-07",
+    "DATE:終了日": "2027-01-29"
+   },
+   "iterations": {}
+  },
+  {
+   "id": "I_2",
+   "number": 2,
+   "title": "要件整理",
+   "url": "https://github.com/demo/api/issues/2",
+   "state": "CLOSED",
+   "repo": "demo/api",
+   "parent": {
+    "id": "I_1",
+    "number": 1,
+    "title": "[Epic] 物件登録の刷新",
+    "url": "https://github.com/demo/api/issues/1",
+    "state": "OPEN",
+    "repo": "demo/api",
+    "parent": null
+   },
+   "blockedBy": [],
+   "blockedByTotal": 0,
+   "dates": {
+    "DATE:開始日": "2026-12-07",
+    "DATE:終了日": "2026-12-11"
+   },
+   "iterations": {}
+  },
+  {
+   "id": "I_3",
+   "number": 3,
+   "title": "API設計",
+   "url": "https://github.com/demo/api/issues/3",
+   "state": "OPEN",
+   "repo": "demo/api",
+   "parent": {
+    "id": "I_1",
+    "number": 1,
+    "title": "[Epic] 物件登録の刷新",
+    "url": "https://github.com/demo/api/issues/1",
+    "state": "OPEN",
+    "repo": "demo/api",
+    "parent": null
+   },
+   "blockedBy": [
+    {
+     "id": "I_2",
+     "number": 2,
+     "title": "要件整理",
+     "url": "https://github.com/demo/api/issues/2",
+     "state": "CLOSED",
+     "repo": "demo/api"
+    }
+   ],
+   "blockedByTotal": 1,
+   "dates": {
+    "DATE:開始日": "2026-12-14",
+    "DATE:終了日": "2026-12-25"
+   },
+   "iterations": {}
+  },
+  {
+   "id": "I_4",
+   "number": 4,
+   "title": "画面実装(API設計より先に着手する計画)",
+   "url": "https://github.com/demo/api/issues/4",
+   "state": "OPEN",
+   "repo": "demo/api",
+   "parent": {
+    "id": "I_1",
+    "number": 1,
+    "title": "[Epic] 物件登録の刷新",
+    "url": "https://github.com/demo/api/issues/1",
+    "state": "OPEN",
+    "repo": "demo/api",
+    "parent": null
+   },
+   "blockedBy": [
+    {
+     "id": "I_3",
+     "number": 3,
+     "title": "API設計",
+     "url": "https://github.com/demo/api/issues/3",
+     "state": "OPEN",
+     "repo": "demo/api"
+    }
+   ],
+   "blockedByTotal": 1,
+   "dates": {
+    "DATE:開始日": "2026-12-21",
+    "DATE:終了日": "2027-01-15"
+   },
+   "iterations": {}
+  },
+  {
+   "id": "I_5",
+   "number": 5,
+   "title": "エンドポイント定義",
+   "url": "https://github.com/demo/api/issues/5",
+   "state": "OPEN",
+   "repo": "demo/api",
+   "parent": {
+    "id": "I_3",
+    "number": 3,
+    "title": "API設計",
+    "url": "https://github.com/demo/api/issues/3",
+    "state": "OPEN",
+    "repo": "demo/api",
+    "parent": null
+   },
+   "blockedBy": [],
+   "blockedByTotal": 0,
+   "dates": {
+    "DATE:開始日": "2026-12-14",
+    "DATE:終了日": "2026-12-18"
+   },
+   "iterations": {}
+  },
+  {
+   "id": "I_6",
+   "number": 6,
+   "title": "スキーマ検証",
+   "url": "https://github.com/demo/api/issues/6",
+   "state": "OPEN",
+   "repo": "demo/api",
+   "parent": {
+    "id": "I_3",
+    "number": 3,
+    "title": "API設計",
+    "url": "https://github.com/demo/api/issues/3",
+    "state": "OPEN",
+    "repo": "demo/api",
+    "parent": null
+   },
+   "blockedBy": [
+    {
+     "id": "I_5",
+     "number": 5,
+     "title": "エンドポイント定義",
+     "url": "https://github.com/demo/api/issues/5",
+     "state": "OPEN",
+     "repo": "demo/api"
+    },
+    {
+     "id": "I_200",
+     "number": 200,
+     "title": "外部チームの認証基盤",
+     "url": "https://github.com/demo/auth/issues/200",
+     "state": "OPEN",
+     "repo": "demo/auth"
+    }
+   ],
+   "blockedByTotal": 2,
+   "dates": {},
+   "iterations": {
+    "ITERATION:Sprint": {
+     "start": "2026-12-21",
+     "end": "2026-12-25"
+    }
+   }
+  },
+  {
+   "id": "I_7",
+   "number": 7,
+   "title": "バッチ移行の下調べ",
+   "url": "https://github.com/demo/api/issues/7",
+   "state": "OPEN",
+   "repo": "demo/api",
+   "parent": {
+    "id": "I_100",
+    "number": 100,
+    "title": "[Epic] データ移行(Project外)",
+    "url": "https://github.com/demo/api/issues/100",
+    "state": "OPEN",
+    "repo": "demo/api",
+    "parent": {
+     "id": "I_101",
+     "number": 101,
+     "title": "[Initiative] 基盤刷新(Project外)",
+     "url": "https://github.com/demo/api/issues/101",
+     "state": "OPEN",
+     "repo": "demo/api"
+    }
+   },
+   "blockedBy": [],
+   "blockedByTotal": 0,
+   "dates": {
+    "DATE:開始日": "2026-12-28"
+   },
+   "iterations": {}
+  },
+  {
+   "id": "I_8",
+   "number": 8,
+   "title": "バッチ移行の実装",
+   "url": "https://github.com/demo/api/issues/8",
+   "state": "OPEN",
+   "repo": "demo/api",
+   "parent": {
+    "id": "I_100",
+    "number": 100,
+    "title": "[Epic] データ移行(Project外)",
+    "url": "https://github.com/demo/api/issues/100",
+    "state": "OPEN",
+    "repo": "demo/api",
+    "parent": {
+     "id": "I_101",
+     "number": 101,
+     "title": "[Initiative] 基盤刷新(Project外)",
+     "url": "https://github.com/demo/api/issues/101",
+     "state": "OPEN",
+     "repo": "demo/api"
+    }
+   },
+   "blockedBy": [
+    {
+     "id": "I_7",
+     "number": 7,
+     "title": "バッチ移行の下調べ",
+     "url": "https://github.com/demo/api/issues/7",
+     "state": "OPEN",
+     "repo": "demo/api"
+    }
+   ],
+   "blockedByTotal": 1,
+   "dates": {},
+   "iterations": {}
+  },
+  {
+   "id": "I_9",
+   "number": 9,
+   "title": "日付が逆の例",
+   "url": "https://github.com/demo/api/issues/9",
+   "state": "OPEN",
+   "repo": "demo/api",
+   "parent": null,
+   "blockedBy": [],
+   "blockedByTotal": 0,
+   "dates": {
+    "DATE:開始日": "2027-01-12",
+    "DATE:終了日": "2027-01-05"
+   },
+   "iterations": {}
+  },
+  {
+   "id": "I_10",
+   "number": 10,
+   "title": "Sprintだけ設定済み",
+   "url": "https://github.com/demo/api/issues/10",
+   "state": "OPEN",
+   "repo": "demo/api",
+   "parent": null,
+   "blockedBy": [],
+   "blockedByTotal": 0,
+   "dates": {},
+   "iterations": {
+    "ITERATION:Sprint": {
+     "start": "2026-12-28",
+     "end": "2027-01-08"
+    }
+   }
+  },
+  {
+   "id": "I_11",
+   "number": 11,
+   "title": "終了日のみ",
+   "url": "https://github.com/demo/api/issues/11",
+   "state": "OPEN",
+   "repo": "demo/api",
+   "parent": null,
+   "blockedBy": [],
+   "blockedByTotal": 0,
+   "dates": {
+    "DATE:終了日": "2027-01-20"
+   },
+   "iterations": {}
+  },
+  {
+   "id": "I_12",
+   "number": 12,
+   "title": "リリース作業",
+   "url": "https://github.com/demo/api/issues/12",
+   "state": "OPEN",
+   "repo": "demo/api",
+   "parent": null,
+   "blockedBy": [
+    {
+     "id": "I_4",
+     "number": 4,
+     "title": "画面実装(API設計より先に着手する計画)",
+     "url": "https://github.com/demo/api/issues/4",
+     "state": "OPEN",
+     "repo": "demo/api"
+    },
+    {
+     "id": "I_9",
+     "number": 9,
+     "title": "日付が逆の例",
+     "url": "https://github.com/demo/api/issues/9",
+     "state": "OPEN",
+     "repo": "demo/api"
+    }
+   ],
+   "blockedByTotal": 2,
+   "dates": {
+    "DATE:開始日": "2027-01-18",
+    "DATE:終了日": "2027-01-22"
+   },
+   "iterations": {}
+  }
+ ]
+}

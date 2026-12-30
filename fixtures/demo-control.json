@@ -1,0 +1,1124 @@
+{
+ "title": "Demo project",
+ "statuses": [
+  "Backlog",
+  "Todo",
+  "In progress",
+  "In review",
+  "Done"
+ ],
+ "issues": [
+  {
+   "id": "I_1",
+   "number": 1,
+   "title": "完了したタスク 1",
+   "url": "https://github.com/demo/api/issues/1",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-09-10T19:51:58Z",
+   "closedAt": "2026-09-17T07:39:31Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-09-12T19:51:58Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-09-14T19:44:48Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-09-16T11:49:09Z",
+     "from": "In progress",
+     "to": "In review"
+    },
+    {
+     "at": "2026-09-17T07:39:31Z",
+     "from": "In review",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_2",
+   "number": 2,
+   "title": "完了したタスク 2",
+   "url": "https://github.com/demo/api/issues/2",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-09-14T08:44:24Z",
+   "closedAt": "2026-09-21T19:27:13Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-09-16T08:44:24Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-09-20T07:07:43Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-09-21T19:27:13Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_3",
+   "number": 3,
+   "title": "完了したタスク 3",
+   "url": "https://github.com/demo/api/issues/3",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-09-19T05:56:51Z",
+   "closedAt": "2026-09-25T11:10:07Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-09-21T05:56:51Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-09-23T05:55:35Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-09-25T11:10:07Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_4",
+   "number": 4,
+   "title": "完了したタスク 4",
+   "url": "https://github.com/demo/api/issues/4",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-09-17T07:50:10Z",
+   "closedAt": "2026-09-27T21:49:31Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-09-19T07:50:10Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-09-23T00:56:35Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-09-27T00:01:58Z",
+     "from": "In progress",
+     "to": "In review"
+    },
+    {
+     "at": "2026-09-27T21:49:31Z",
+     "from": "In review",
+     "to": "Done"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_5",
+   "number": 5,
+   "title": "完了したタスク 5",
+   "url": "https://github.com/demo/api/issues/5",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-09-25T14:56:45Z",
+   "closedAt": "2026-09-30T23:17:53Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-09-27T14:56:45Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-09-29T22:06:55Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-09-30T23:17:53Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_6",
+   "number": 6,
+   "title": "完了したタスク 6",
+   "url": "https://github.com/demo/api/issues/6",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-09-28T11:07:37Z",
+   "closedAt": "2026-10-06T01:39:02Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-09-30T11:07:37Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-10-02T03:31:08Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-10-06T01:39:02Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_7",
+   "number": 7,
+   "title": "完了したタスク 7",
+   "url": "https://github.com/demo/api/issues/7",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-10-01T01:22:48Z",
+   "closedAt": "2026-10-08T08:10:10Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-10-03T01:22:48Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-10-04T12:32:26Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-10-07T08:04:04Z",
+     "from": "In progress",
+     "to": "In review"
+    },
+    {
+     "at": "2026-10-08T08:10:10Z",
+     "from": "In review",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_8",
+   "number": 8,
+   "title": "完了したタスク 8",
+   "url": "https://github.com/demo/api/issues/8",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-10-03T23:58:48Z",
+   "closedAt": "2026-10-13T03:03:27Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-10-05T23:58:48Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-10-09T21:30:05Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-10-13T03:03:27Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_9",
+   "number": 9,
+   "title": "完了したタスク 9",
+   "url": "https://github.com/demo/api/issues/9",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-10-07T10:00:45Z",
+   "closedAt": "2026-10-16T20:10:05Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-10-09T10:00:45Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-10-11T19:12:54Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-10-16T20:10:05Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_10",
+   "number": 10,
+   "title": "完了したタスク 10",
+   "url": "https://github.com/demo/api/issues/10",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-09-27T20:27:47Z",
+   "closedAt": "2026-10-20T06:40:06Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-09-29T20:27:47Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-10-03T07:23:25Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-10-19T21:55:39Z",
+     "from": "In progress",
+     "to": "In review"
+    },
+    {
+     "at": "2026-10-20T06:40:06Z",
+     "from": "In review",
+     "to": "Done"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_11",
+   "number": 11,
+   "title": "完了したタスク 11",
+   "url": "https://github.com/demo/api/issues/11",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-10-15T05:19:01Z",
+   "closedAt": "2026-10-24T19:03:41Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-10-17T05:19:01Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-10-20T02:55:23Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-10-24T19:03:41Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_12",
+   "number": 12,
+   "title": "完了したタスク 12",
+   "url": "https://github.com/demo/api/issues/12",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-10-18T18:23:56Z",
+   "closedAt": "2026-10-27T00:49:39Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-10-20T18:23:56Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-10-24T12:06:59Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-10-27T00:49:39Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_13",
+   "number": 13,
+   "title": "完了したタスク 13",
+   "url": "https://github.com/demo/api/issues/13",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-10-25T14:21:33Z",
+   "closedAt": "2026-10-31T17:58:43Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-10-27T14:21:33Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-10-28T16:10:43Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-10-30T18:25:17Z",
+     "from": "In progress",
+     "to": "In review"
+    },
+    {
+     "at": "2026-10-31T17:58:43Z",
+     "from": "In review",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_14",
+   "number": 14,
+   "title": "完了したタスク 14",
+   "url": "https://github.com/demo/api/issues/14",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-10-26T21:27:02Z",
+   "closedAt": "2026-11-03T12:29:58Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-10-28T21:27:02Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-10-31T02:54:32Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-11-03T12:29:58Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_15",
+   "number": 15,
+   "title": "完了したタスク 15",
+   "url": "https://github.com/demo/api/issues/15",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-11-02T05:00:53Z",
+   "closedAt": "2026-11-07T08:36:23Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-11-04T05:00:53Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-11-05T12:38:47Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-11-07T08:36:23Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_16",
+   "number": 16,
+   "title": "完了したタスク 16",
+   "url": "https://github.com/demo/api/issues/16",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-11-02T09:13:11Z",
+   "closedAt": "2026-11-11T04:09:02Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-11-04T09:13:11Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-11-06T02:17:57Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-11-10T10:23:44Z",
+     "from": "In progress",
+     "to": "In review"
+    },
+    {
+     "at": "2026-11-11T04:09:02Z",
+     "from": "In review",
+     "to": "Done"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_17",
+   "number": 17,
+   "title": "完了したタスク 17",
+   "url": "https://github.com/demo/api/issues/17",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-11-05T05:00:50Z",
+   "closedAt": "2026-11-15T12:47:38Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-11-07T05:00:50Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-11-10T03:33:58Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-11-15T12:47:38Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_18",
+   "number": 18,
+   "title": "完了したタスク 18",
+   "url": "https://github.com/demo/api/issues/18",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-11-13T01:45:30Z",
+   "closedAt": "2026-11-18T16:28:17Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-11-15T01:45:30Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-11-17T14:55:55Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-11-18T16:28:17Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_19",
+   "number": 19,
+   "title": "完了したタスク 19",
+   "url": "https://github.com/demo/api/issues/19",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-11-11T22:22:08Z",
+   "closedAt": "2026-11-22T06:24:15Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-11-13T22:22:08Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-11-16T09:44:53Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-11-21T11:24:04Z",
+     "from": "In progress",
+     "to": "In review"
+    },
+    {
+     "at": "2026-11-22T06:24:15Z",
+     "from": "In review",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_20",
+   "number": 20,
+   "title": "完了したタスク 20",
+   "url": "https://github.com/demo/api/issues/20",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-11-04T15:53:50Z",
+   "closedAt": "2026-11-26T14:55:02Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-11-06T15:53:50Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-11-09T06:36:16Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-11-26T14:55:02Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_21",
+   "number": 21,
+   "title": "完了したタスク 21",
+   "url": "https://github.com/demo/api/issues/21",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-11-21T20:41:40Z",
+   "closedAt": "2026-11-29T22:11:01Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-11-23T20:41:40Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-11-25T05:29:29Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-11-29T22:11:01Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_22",
+   "number": 22,
+   "title": "完了したタスク 22",
+   "url": "https://github.com/demo/api/issues/22",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-11-23T09:35:29Z",
+   "closedAt": "2026-12-03T08:17:14Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-11-25T09:35:29Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-11-28T17:08:21Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-12-03T02:15:19Z",
+     "from": "In progress",
+     "to": "In review"
+    },
+    {
+     "at": "2026-12-03T08:17:14Z",
+     "from": "In review",
+     "to": "Done"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_23",
+   "number": 23,
+   "title": "完了したタスク 23",
+   "url": "https://github.com/demo/api/issues/23",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-11-30T05:49:09Z",
+   "closedAt": "2026-12-07T15:01:54Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-12-02T05:49:09Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-12-04T00:49:39Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-12-07T15:01:54Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_24",
+   "number": 24,
+   "title": "完了したタスク 24",
+   "url": "https://github.com/demo/api/issues/24",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-11-30T14:07:34Z",
+   "closedAt": "2026-12-11T17:22:38Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-12-02T14:07:34Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-12-06T03:12:20Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-12-11T17:22:38Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_25",
+   "number": 25,
+   "title": "完了したタスク 25",
+   "url": "https://github.com/demo/api/issues/25",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-12-09T05:15:48Z",
+   "closedAt": "2026-12-14T13:33:22Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-12-11T05:15:48Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-12-12T10:56:56Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-12-13T19:12:20Z",
+     "from": "In progress",
+     "to": "In review"
+    },
+    {
+     "at": "2026-12-14T13:33:22Z",
+     "from": "In review",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_26",
+   "number": 26,
+   "title": "完了したタスク 26",
+   "url": "https://github.com/demo/api/issues/26",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-12-08T04:53:29Z",
+   "closedAt": "2026-12-19T14:22:03Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-12-10T04:53:29Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-12-13T21:29:08Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-12-19T14:22:03Z",
+     "from": "In progress",
+     "to": "Done"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_27",
+   "number": 27,
+   "title": "In progressを経由せず完了 27",
+   "url": "https://github.com/demo/api/issues/27",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-11-30T03:00:00Z",
+   "closedAt": "2026-12-05T03:00:00Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-12-02T03:00:00Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-12-05T03:00:00Z",
+     "from": "Todo",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_28",
+   "number": 28,
+   "title": "In progressを経由せず完了 28",
+   "url": "https://github.com/demo/api/issues/28",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-12-06T03:00:00Z",
+   "closedAt": "2026-12-11T03:00:00Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-12-08T03:00:00Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-12-11T03:00:00Z",
+     "from": "Todo",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_29",
+   "number": 29,
+   "title": "In progressを経由せず完了 29",
+   "url": "https://github.com/demo/api/issues/29",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-12-12T03:00:00Z",
+   "closedAt": "2026-12-17T03:00:00Z",
+   "status": "Done",
+   "events": [
+    {
+     "at": "2026-12-14T03:00:00Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-12-17T03:00:00Z",
+     "from": "Todo",
+     "to": "Done"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_30",
+   "number": 30,
+   "title": "履歴の無い完了 30",
+   "url": "https://github.com/demo/api/issues/30",
+   "repo": "demo/api",
+   "state": "CLOSED",
+   "createdAt": "2026-10-26T03:00:00Z",
+   "closedAt": "2026-11-15T03:00:00Z",
+   "status": "Done",
+   "events": [],
+   "epic": "検索",
+   "milestone": "v1.0"
+  },
+  {
+   "id": "I_31",
+   "number": 31,
+   "title": "進行中のタスク 31（1日経過）",
+   "url": "https://github.com/demo/api/issues/31",
+   "repo": "demo/api",
+   "state": "OPEN",
+   "createdAt": "2026-12-20T03:00:00Z",
+   "closedAt": null,
+   "status": "In progress",
+   "events": [
+    {
+     "at": "2026-12-22T03:00:00Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-12-24T03:00:00Z",
+     "from": "Todo",
+     "to": "In progress"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_32",
+   "number": 32,
+   "title": "進行中のタスク 32（2日経過）",
+   "url": "https://github.com/demo/api/issues/32",
+   "repo": "demo/api",
+   "state": "OPEN",
+   "createdAt": "2026-12-19T03:00:00Z",
+   "closedAt": null,
+   "status": "In review",
+   "events": [
+    {
+     "at": "2026-12-21T03:00:00Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-12-23T03:00:00Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-12-24T22:00:00Z",
+     "from": "In progress",
+     "to": "In review"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_33",
+   "number": 33,
+   "title": "進行中のタスク 33（4日経過）",
+   "url": "https://github.com/demo/api/issues/33",
+   "repo": "demo/api",
+   "state": "OPEN",
+   "createdAt": "2026-12-17T03:00:00Z",
+   "closedAt": null,
+   "status": "In progress",
+   "events": [
+    {
+     "at": "2026-12-19T03:00:00Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-12-21T03:00:00Z",
+     "from": "Todo",
+     "to": "In progress"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_34",
+   "number": 34,
+   "title": "進行中のタスク 34（6日経過）",
+   "url": "https://github.com/demo/api/issues/34",
+   "repo": "demo/api",
+   "state": "OPEN",
+   "createdAt": "2026-12-15T03:00:00Z",
+   "closedAt": null,
+   "status": "In progress",
+   "events": [
+    {
+     "at": "2026-12-17T03:00:00Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-12-19T03:00:00Z",
+     "from": "Todo",
+     "to": "In progress"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_35",
+   "number": 35,
+   "title": "進行中のタスク 35（11日経過）",
+   "url": "https://github.com/demo/api/issues/35",
+   "repo": "demo/api",
+   "state": "OPEN",
+   "createdAt": "2026-12-10T03:00:00Z",
+   "closedAt": null,
+   "status": "In review",
+   "events": [
+    {
+     "at": "2026-12-12T03:00:00Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-12-14T03:00:00Z",
+     "from": "Todo",
+     "to": "In progress"
+    },
+    {
+     "at": "2026-12-24T22:00:00Z",
+     "from": "In progress",
+     "to": "In review"
+    }
+   ],
+   "epic": "認証",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_36",
+   "number": 36,
+   "title": "進行中のタスク 36（21日経過）",
+   "url": "https://github.com/demo/api/issues/36",
+   "repo": "demo/api",
+   "state": "OPEN",
+   "createdAt": "2026-11-30T03:00:00Z",
+   "closedAt": null,
+   "status": "In progress",
+   "events": [
+    {
+     "at": "2026-12-02T03:00:00Z",
+     "from": "",
+     "to": "Todo"
+    },
+    {
+     "at": "2026-12-04T03:00:00Z",
+     "from": "Todo",
+     "to": "In progress"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_37",
+   "number": 37,
+   "title": "履歴の無い進行中 37",
+   "url": "https://github.com/demo/api/issues/37",
+   "repo": "demo/api",
+   "state": "OPEN",
+   "createdAt": "2026-11-25T03:00:00Z",
+   "closedAt": null,
+   "status": "In progress",
+   "events": [],
+   "epic": "認証",
+   "milestone": "v1.1"
+  },
+  {
+   "id": "I_38",
+   "number": 38,
+   "title": "未着手 38",
+   "url": "https://github.com/demo/api/issues/38",
+   "repo": "demo/api",
+   "state": "OPEN",
+   "createdAt": "2026-12-13T03:00:00Z",
+   "closedAt": null,
+   "status": "Todo",
+   "events": [
+    {
+     "at": "2026-12-13T03:00:00Z",
+     "from": "",
+     "to": "Todo"
+    }
+   ],
+   "epic": "検索",
+   "milestone": "v1.1"
+  }
+ ],
+ "omitted": 0,
+ "scopeKnown": true,
+ "now": "2026-12-25T03:00:00Z",
+ "demo": true
+}
