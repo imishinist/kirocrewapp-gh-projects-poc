@@ -42,7 +42,7 @@ print(json.dumps(dict(data=d,**charts(d,s,[],'2026-12-28'))))
    await card.getByText(`${name}の数値（再構成）`,{exact:true}).click()
    const expected=numeric?[[3,4,-3,10,9],[2,5,-5,9,6],[0,2,-5,6,4]]:[[1,1,-1,3,3],[1,1,-2,3,3],[0,1,-2,3,2]]
    for(let n=0;n<3;n++){
-    await expect(card.getByRole('row').filter({has:page.getByRole('rowheader',{name:`I${n+1}`,exact:true})}).getByRole('cell')).toHaveText([`${data.releaseBurn[n].start}〜${data.releaseBurn[n].through}`,...expected[n].map(String)])
+    await expect(card.getByRole('row').filter({has:page.getByRole('rowheader',{name:`I${n+1}`,exact:true})}).getByRole('cell')).toHaveText([`${data.releaseBurn[n].start}〜${data.releaseBurn[n].through}`,...expected[n].map(String),'0'])
    }
    await expect(card.getByRole('rowheader',{name:'Future',exact:true})).toHaveCount(0) // iterations after the current one are not drawn
    await card.getByText(`${name}の数値（再構成）`,{exact:true}).click()

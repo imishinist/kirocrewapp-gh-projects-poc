@@ -141,9 +141,8 @@ class BurndownFeedbackTests(unittest.TestCase):
         self.data['issues'][-1]['fields'].pop('points')
         rows = self.rows()
         self.assertEqual(rows[0]['remaining'],9)
-        self.assertIsNone(rows[1]['added'])
-        self.assertIsNone(rows[1]['remaining'])
-        self.assertIsNone(rows[2]['baseline'])
+        self.assertEqual((rows[1]['added'], rows[1]['remaining'], rows[1]['missingNumeric']), (0, 4, 1))
+        self.assertEqual(rows[2]['baseline'], -3)
         self.assertTrue(all(r['source']=='reconstructed' for r in rows))
         self.data['issues'][-1]['fields']['points'] = 2
         self.data['issues'][0]['events'] = []
@@ -212,8 +211,8 @@ class ReleaseBurndownTests(BurndownFeedbackTests):
                          [(9,4,-9,15),(2,5,-11,12),(0,2,-11,10)])
         outside['fields'] = {}
         rows = self.rows()
-        self.assertIsNone(rows[0]['added'])
-        self.assertTrue(all(r['remaining'] is None and r['baseline'] is None for r in rows))
+        self.assertEqual((rows[0]['added'], rows[0]['remaining'], rows[0]['missingNumeric']), (3, 9, 1))
+        self.assertTrue(all(r['remaining'] is not None and r['baseline'] is not None for r in rows))
         self.assertEqual([r['remaining'] for r in self.rows('')], [4,4,3])
 
     def test_current_milestone_is_not_replaced_by_old_observations(self):

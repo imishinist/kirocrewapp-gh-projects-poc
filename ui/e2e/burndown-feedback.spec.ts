@@ -26,7 +26,7 @@ for(const numeric of ['points','']){
   const expected=numeric?[[3,4,0,-3,10,9],[2,5,-3,-5,9,6],[0,2,-5,-5,6,4]]:[[1,1,0,-1,3,3],[1,1,-1,-2,3,3],[0,1,-2,-2,3,2]]
   for(let n=0;n<3;n++){
    const row=epic.getByRole('row').filter({has:page.getByRole('rowheader',{name:`I${n+1}`,exact:true})})
-   await expect(row.getByRole('cell')).toHaveText([`${data.epicBurn[n].start}〜${data.epicBurn[n].through}`,...expected[n].filter((_v,k)=>k!==2).map(String)])
+   await expect(row.getByRole('cell')).toHaveText([`${data.epicBurn[n].start}〜${data.epicBurn[n].through}`,...expected[n].filter((_v,k)=>k!==2).map(String),'0'])
   }
   // All floating ranges must use the same X, and their pixel sizes must match units.
   const bars=await epic.locator('.recharts-bar-rectangle path').evaluateAll(nodes=>nodes.map(node=>({
@@ -52,7 +52,7 @@ for(const numeric of ['points','']){
   expect(added[1].y+added[1].height).toBeCloseTo(remaining[2].y+remaining[2].height)
   await page.getByText('日別の値',{exact:true}).click()
   const daily=page.locator('section').filter({has:page.getByRole('heading',{name:'バーンダウン',exact:true})})
-  const ideals=await daily.locator('tbody tr').evaluateAll(rows=>rows.map(row=>row.lastElementChild?.textContent))
+  const ideals=await daily.locator('tbody tr').evaluateAll(rows=>rows.map(row=>row.children[2]?.textContent))
   expect(ideals).toHaveLength(7)
   expect(ideals.slice(4)).toEqual(['0','0','0'])
   // Show the rendered chart without the wide details table.
@@ -79,7 +79,7 @@ test('weekend start, end and only-weekend ranges stay on the daily axis',async({
   const daily=page.locator('section').filter({has:page.getByRole('heading',{name:'バーンダウン',exact:true})})
   await expect(daily.locator('tbody tr')).toHaveCount(duration)
   for(const row of data.report.burn){
-   await expect(daily.getByRole('row').filter({has:page.getByRole('rowheader',{name:row.date,exact:true})}).getByRole('cell').last()).toHaveText(String(row.ideal))
+   await expect(daily.getByRole('row').filter({has:page.getByRole('rowheader',{name:row.date,exact:true})}).getByRole('cell').nth(1)).toHaveText(String(row.ideal))
   }
   if(start==='2026-12-12'&&duration===2){
    expect(data.report.burn.map((p:any)=>p.ideal)).toEqual([13,13])

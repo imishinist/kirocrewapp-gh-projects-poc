@@ -22,8 +22,8 @@ export default function ProgressList({progress,unit,selected,disabled,loading,on
  <tbody>{rows.map((r:any)=>{const here=selected[kind]===r.key,dl=deadlineText(r);return <tr key={r.key} data-key={r.key} data-status={r.status} aria-current={here?'true':undefined} className={here?'selected':undefined} onClick={()=>!disabled&&onSelect(kind,r.key)}>
   <th scope="row"><button type="button" className="row-pick" disabled={disabled} aria-label={`${r.name}を詳細カードで開く`} onClick={e=>{e.stopPropagation();onSelect(kind,r.key)}}>{r.name}</button>{r.state==='CLOSED'&&<small> クローズ済み</small>}{here&&<small className="here"> ● 詳細で表示中</small>}{kind==='group'&&<small className="members">{r.epics.join(' / ')}</small>}</th>
   <td className="status">{STATUS[r.status]}</td>
-  <td className="bar-cell">{r.total?<><progress value={r.done} max={r.total} aria-label={`${r.name}の進捗`}/><span className="pct">{r.percent}%</span><small>{r.done} / {r.total}</small></>:'—'}</td>
-  <td>{r.status==='empty'?'—':r.remaining}</td>
+  <td className="bar-cell">{r.total&&r.percent!==null?<><progress value={r.done} max={r.total} aria-label={`${r.name}の進捗`}/><span className="pct">{r.percent}%</span><small>{r.done} / {r.total}</small></>:r.status!=='empty'?<small>{r.missingNumeric>0?'既知分 ':''}{r.done} / {r.total}</small>:'—'}{r.missingNumeric>0&&<small>数値不足 {r.missingNumeric}件</small>}</td>
+  <td>{r.status==='empty'?'—':r.remaining}{r.missingNumeric>0?'（既知分）':''}</td>
   <td className="forecast">{r.status==='empty'?'—':r.status==='done'?'完了済み':r.forecast.date?<>{r.forecast.date}{r.forecast.range&&<small>範囲 {r.forecast.range[0]}〜{r.forecast.range[1]}</small>}</>:<span className="no-forecast">予測なし: {r.forecast.reason||'—'}</span>}{dl&&<small className={dl.warn?'warn':undefined}>{dl.text}</small>}</td></tr>})}</tbody></table></div>}
  </div></>
 }
