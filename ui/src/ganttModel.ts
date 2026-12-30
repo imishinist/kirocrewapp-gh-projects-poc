@@ -6,7 +6,8 @@ export type Field={id:string;name:string;dataType:string}
 // 'date:<field id>' reads a DATE field; 'iter:<field id>' reads the start (for the start side) or the last day (end side) of an Iteration.
 export type Source=string
 export type Node={id:string;ref:Ref;external:boolean;issue?:Issue;parent:Node|null;children:Node[]}
-export type Own={start?:string;end?:string;state:'bar'|'none'|'start-only'|'end-only'|'reversed'}
+// tentative: a date came from an Iteration (the sprint's frame), not from a DATE field, so the span is a frame and not the issue's own plan.
+export type Own={start?:string;end?:string;state:'bar'|'none'|'start-only'|'end-only'|'reversed';tentative?:boolean}
 export type Row={node:Node;depth:number;own:Own;span?:{start:string;end:string}}
 export type Edge={from:Node;to:Node;state:'ok'|'conflict'|'unknown'}
 
@@ -22,7 +23,11 @@ export function readDate(issue:Issue|undefined,source:Source,edge:'start'|'end')
 }
 export function ownBar(issue:Issue|undefined,startSource:Source,endSource:Source):Own{
  const start=readDate(issue,startSource,'start'),end=readDate(issue,endSource,'end')
- if(start&&end)return end<start?{start,end,state:'reversed'}:{start,end,state:'bar'}
+ if(start&&end){
+  if(end<start)return {start,end,state:'reversed'}
+  const tentative=startSource.startsWith('iter:')||endSource.startsWith('iter:')
+  return tentative?{start,end,state:'bar',tentative}:{start,end,state:'bar'}
+ }
  return start?{start,state:'start-only'}:end?{end,state:'end-only'}:{state:'none'}
 }
 // Preference: DATE fields named like start/end; an Iteration when those are missing or no issue has a value in them.
@@ -106,13 +111,19 @@ export function dependencies(lay:Layout):Edge[]{
 }
 
 // ---- timeline ----
-export function timeline(rows:Row[],today:string,maxWidth=6000){
+// Whole months around the data (and today), plus room on the right for the bar labels. px is the zoom (pixels per day).
+export const ZOOM={min:3,max:12,def:6}
+export const clampZoom=(px:unknown)=>{const n=Math.round(Number(px));return Number.isFinite(n)&&n>0?Math.max(ZOOM.min,Math.min(ZOOM.max,n)):ZOOM.def}
+export function timeline(rows:Row[],today:string,px:number=ZOOM.def,tailPx=260){
+ const pxPerDay=clampZoom(px)
  let lo=dayNumber(today),hi=lo
  for(const r of rows){
   for(const d of [r.own.start,r.own.end,r.span?.start,r.span?.end])if(d){lo=Math.min(lo,dayNumber(d));hi=Math.max(hi,dayNumber(d))}
  }
- lo-=3;hi+=4
- const days=hi-lo+1,pxPerDay=Math.max(3,Math.min(16,Math.floor(maxWidth/days)))
+ hi+=Math.ceil(tailPx/pxPerDay)
+ const [ly,lm]=isoOf(lo).split('-').map(Number),[hy,hm]=isoOf(hi).split('-').map(Number)
+ lo=Date.UTC(ly,lm-1,1)/864e5;hi=Date.UTC(hy,hm,1)/864e5-1
+ const days=hi-lo+1
  return {lo,hi,days,pxPerDay,width:days*pxPerDay,x:(iso:string)=>(dayNumber(iso)-lo)*pxPerDay}
 }
 export function months(t:{lo:number;hi:number;pxPerDay:number}){
@@ -125,6 +136,17 @@ export function months(t:{lo:number;hi:number;pxPerDay:number}){
  }
  return out
 }
+// Weeks start on Monday (day 0 = 1970-01-01, a Thursday). label = day of the month of the week's first shown day; the first and last week may be partial.
+export function weeks(t:{lo:number;hi:number;pxPerDay:number}){
+ const out:{label:string;x:number;w:number}[]=[]
+ for(let d=t.lo;d<=t.hi;){
+  const end=Math.min(d+7-((d+3)%7),t.hi+1)
+  out.push({label:String(+isoOf(d).slice(8)),x:(d-t.lo)*t.pxPerDay,w:(end-d)*t.pxPerDay})
+  d=end
+ }
+ return out
+}
+export const dayCount=(start:string,end:string)=>dayNumber(end)-dayNumber(start)+1
 export const todayJst=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo'}).format(new Date())
 
 export const NOTE:Record<Own['state'],string>={bar:'',none:'日付なし','start-only':'開始日のみ','end-only':'終了日のみ',reversed:'終了日が開始日より前'}

@@ -23,7 +23,7 @@ test('tab shows the sub issue tree, bars, dependencies, conflicts and today',asy
   await expect(row(page,n)).toContainText(text)
  }
  await expect(row(page,2).locator('.g-bar')).toHaveCount(1)
- await expect(row(page,1).locator('.g-span')).toHaveCount(1) // children range, separate from the own bar
+ await expect(row(page,1).locator('.g-sum')).toHaveCount(1) // parent: black summary bar over the children's range
  await expect(row(page,100).locator('.g-bar')).toHaveCount(0)
  // dependencies: arrows only between dated rows; conflict is red and listed
  await expect(page.locator('path.g-dep.ok')).toHaveCount(2)       // 2->3, 4->12
@@ -31,7 +31,7 @@ test('tab shows the sub issue tree, bars, dependencies, conflicts and today',asy
  await expect(page.getByTestId('gantt-summary')).toContainText('矛盾 1件')
  await expect(page.locator('.gantt-conflicts')).toContainText('#4')
  await expect(row(page,4).locator('.g-chip.warn')).toBeVisible()
- await expect(row(page,6)).toContainText('⛔2')
+ await expect(row(page,6).locator('.g-p')).not.toBeEmpty() // blockers listed by name in the 先行タスク column
  await expect(page.locator('svg.g-deps line.g-today')).toHaveCount(1) // a vertical line has no width, so toBeVisible does not apply
  await expect(page.getByTestId('gantt-summary')).toContainText('Project外の親 2件')
  // links
@@ -66,11 +66,49 @@ test('choosing the Iteration as the period source replaces the bars; the choice 
  await expect(row(page,10).locator('.g-bar')).toHaveCount(0)
  await page.getByLabel('開始日',{exact:true}).selectOption('iter:ITERATION:Sprint')
  await page.getByLabel('終了日',{exact:true}).selectOption('iter:ITERATION:Sprint')
- await expect(row(page,10).locator('.g-bar')).toHaveCount(1)
+ await expect(row(page,10).locator('.g-bar.tentative')).toHaveCount(1) // Iteration frame: hatched
  await expect(row(page,2).locator('.g-bar')).toHaveCount(0) // dated by fields only: no Iteration, no bar
  await page.reload()
  await page.getByRole('button',{name:'ガント',exact:true}).click()
  await expect(page.getByLabel('開始日',{exact:true})).toHaveValue('iter:ITERATION:Sprint')
+})
+
+test('columns hide, zoom changes the scale, and the UI state is remembered',async({page})=>{
+ await open(page)
+ await expect(row(page,2).locator('.g-d')).toHaveCount(2)
+ const w0=(await row(page,2).locator('.g-bar').boundingBox())!.width
+ await page.getByLabel('ズーム').fill('12')
+ expect((await row(page,2).locator('.g-bar').boundingBox())!.width).toBeGreaterThan(w0*1.5)
+ await page.getByRole('button',{name:'日付・先行タスクの列を隠す'}).click()
+ await expect(row(page,2).locator('.g-d')).toHaveCount(0)
+ await page.getByRole('button',{name:'すべて折り畳み'}).click()
+ await page.reload()
+ await page.getByRole('button',{name:'ガント',exact:true}).click()
+ await expect(page.getByTestId('gantt-summary')).toBeVisible()
+ await expect(page.getByLabel('ズーム')).toHaveValue('12')
+ await expect(row(page,2)).toHaveCount(0)
+ await expect(page.locator('[role=treeitem]')).toHaveCount(6)
+ await expect(page.getByRole('button',{name:'日付・先行タスクの列を表示'})).toBeVisible()
+})
+
+test('hover: row highlight spans the table and the chart, the bar has a tooltip, a click opens the issue',async({page})=>{
+ await open(page)
+ await row(page,2).locator('.g-bar').hover()
+ await expect(page.locator('.g-tip')).toContainText('#2')
+ await expect(page.locator('.g-tip')).toContainText('日')
+ const bg=(e:string)=>page.locator(`[data-id="I_2"] ${e}`).evaluate(el=>getComputedStyle(el).backgroundColor)
+ expect(await bg('.g-left')).toBe(await row(page,2).evaluate(el=>getComputedStyle(el).backgroundColor)) // same colour left and right
+ const [popup]=await Promise.all([page.waitForEvent('popup'),row(page,2).locator('.g-bar').click()])
+ expect(popup).toBeTruthy() // opened in a new tab (the URL is not loaded offline)
+ await expect(row(page,2).locator('.g-bar')).toHaveAttribute('href',/\/issues\/2$/)
+})
+
+test('dragging an empty part of the chart scrolls sideways',async({page})=>{
+ await open(page)
+ await page.getByLabel('ズーム').fill('12')
+ const sc=page.locator('.gantt-scroll'),b=(await row(page,2).locator('.g-track').boundingBox())!
+ await page.mouse.move(b.x+400,b.y+14);await page.mouse.down();await page.mouse.move(b.x+100,b.y+14,{steps:5});await page.mouse.up()
+ expect(await sc.evaluate(el=>el.scrollLeft)).toBeGreaterThan(100)
 })
 
 test('conflict list jumps to the row',async({page})=>{

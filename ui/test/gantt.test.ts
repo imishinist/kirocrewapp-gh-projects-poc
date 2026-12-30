@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {layout,flatten,dependencies,defaultSources,ownBar,timeline,months} from '../src/ganttModel.ts'
+import {layout,flatten,dependencies,defaultSources,ownBar,timeline,months,weeks,dayNumber,isoOf} from '../src/ganttModel.ts'
 
 const data=JSON.parse(readFileSync(new URL('../../fixtures/demo-gantt.json',import.meta.url),'utf8'))
 const {start,end}=defaultSources(data.fields)
@@ -29,7 +29,7 @@ test('bars need both dates; nothing is filled in',()=>{
   assert.equal(st(1),'bar')
   assert.equal(ownBar(data.issues.find((i:any)=>i.number===10),start,end).state,'none') // Sprint only: not used unless chosen
   const it=defaultSources([{id:'ITERATION:Sprint',name:'Sprint',dataType:'ITERATION'}])
-  assert.deepEqual(ownBar(data.issues.find((i:any)=>i.number===10),it.start,it.end),{start:'2026-12-28',end:'2027-01-08',state:'bar'})
+  assert.deepEqual(ownBar(data.issues.find((i:any)=>i.number===10),it.start,it.end),{start:'2026-12-28',end:'2027-01-08',state:'bar',tentative:true})
 })
 
 test('a parent without dates shows the range of its children, separate from its own dates',()=>{
@@ -57,10 +57,19 @@ test('parent cycles and self parents do not loop',()=>{
   assert.equal(flatten(l,new Set()).length,3)
 })
 
-test('timeline always contains today and keeps the width bounded',()=>{
-  const rows=flatten(lay,new Set()),t=timeline(rows,'2026-12-25')
+test('timeline contains today, spans whole months, and the zoom is clamped to 3..12 px/day',()=>{
+  const rows=flatten(lay,new Set()),t=timeline(rows,'2026-12-25',6)
   assert.ok(t.x('2026-12-25')>=0&&t.x('2026-12-25')<t.width)
-  const wide=timeline([{node:lay.roots[0],depth:0,own:{start:'2020-01-01',end:'2030-01-01',state:'bar'}}],'2026-12-25')
-  assert.equal(wide.pxPerDay,3) // never thinner than 3px/day: very long ranges scroll
+  assert.equal(isoOf(t.lo).slice(8),'01');assert.equal(isoOf(t.hi+1).slice(8),'01') // starts on a 1st, ends on a month's last day
+  assert.equal(t.width,t.days*6)
+  assert.equal(timeline(rows,'2026-12-25',1).pxPerDay,3);assert.equal(timeline(rows,'2026-12-25',99).pxPerDay,12);assert.equal(timeline(rows,'2026-12-25',NaN as any).pxPerDay,6)
   assert.equal(months(t).reduce((s,m)=>s+m.w,0),t.width)
+  assert.equal(weeks(t).reduce((s,w)=>s+w.w,0),t.width)
+  assert.ok(weeks(t).slice(1).every(w=>(dayNumber(isoOf(t.lo+w.x/6))+3)%7===0)) // every week after the first starts on a Monday
+})
+
+test('a bar whose date comes from an Iteration is tentative; DATE-field bars are not',()=>{
+  const i=data.issues.find((x:any)=>x.number===10),it=defaultSources([{id:'ITERATION:Sprint',name:'Sprint',dataType:'ITERATION'}])
+  assert.equal(ownBar(i,it.start,it.end).tentative,true)
+  assert.equal(ownBar(data.issues.find((x:any)=>x.number===2),start,end).tentative,undefined)
 })
