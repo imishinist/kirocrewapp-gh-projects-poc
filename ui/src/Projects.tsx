@@ -4,6 +4,7 @@ import Combobox from './Combobox'
 import Info,{Title} from './Info'
 import ProgressList from './ProgressList'
 import Gantt from './Gantt'
+import ControlChart from './ControlChart'
 import {reportRows} from './report'
 import {ResponsiveContainer,LineChart,ComposedChart,ReferenceArea,Line,BarChart,Bar,Area,XAxis,YAxis,Tooltip,Legend,CartesianGrid,ReferenceLine} from 'recharts'
 type Api={get(path:string):Promise<any>;post(path:string,body:unknown):Promise<any>}
@@ -136,5 +137,6 @@ export default function Projects({api,base,preview=false}:{api:Api;base:string;p
 
  <section {...panel('group')}><Title label="epic groupバーンダウン" info={burnNote('epic group')}>epic groupバーンダウン</Title>{loading('group')}{!packet.epicGroups?.length?<p>設定でepic groupを作成すると、複数のepicをまとめたバーンダウンとレポートを表示します。</p>:<><label><span>epic group<Info label="epic group選択">このパネルだけに適用されます。</Info></span><select disabled={holding} aria-label="epic group" value={selection.epicGroup??active?.epicGroup??packet.epicGroup} onChange={e=>choose('epicGroup',e.target.value)}>{packet.epicGroups.map((g:string)=><option key={g}>{g}</option>)}</select></label>{scope('group',`${packet.epicGroup}（${(packet.groupInfo?.epics||[]).join(' / ')}）`)}{packet.groupInfo?.unknown?.length>0&&<p role="alert">現在のepic選択肢にないepic: {packet.groupInfo.unknown.join(' / ')}（該当issueなし）</p>}{packet.scopes?.group===0&&<p>このgroupのissueは0件です。</p>}<ScopeBurn rows={packet.groupBurn} scope="epic group"/><ReportCard report={packet.groupReport} unit={unit} label="epic group"/></>}</section>
  <section {...panel('velocity')}><Title label="ベロシティ" info="予定は各Iteration開始日の17:00（Asia/Tokyo）までの最後の観測値（その時点でIterationに割り当てられていたissue）です。開始日17:00前は「確定前」、その時刻までの観測が無いIterationは推測せず「復元不可」とします。確定した値は保存され再計算しません。">ベロシティ</Title>{loading('velocity')}{scope('project','選択repo / 全Iteration比較')}{data.demo&&<p>予定は架空のスナップショットです。</p>}<Plot kind="bar" rows={r.velocity.map((p:any)=>({...p,'予定':p.planned,'完了':p.value}))} keys={['予定','完了']}/><table><thead><tr><th>Iteration</th><th>予定（開始日17:00）</th><th>完了</th><th>予定の状態</th><th>予定の観測時刻</th></tr></thead><tbody>{r.velocity.map((p:any)=><tr key={p.title+p.end}><th>{p.title}</th><td>{p.planned??(p.plannedStatus==='pending'?'確定前':'復元不可')}</td><td>{p.value??'不明'}</td><td>{p.plannedReason}</td><td>{p.plannedAt?new Date(p.plannedAt*1000).toLocaleString('ja-JP'):'なし'}</td></tr>)}</tbody></table></section></div>}
+ {mode==='dashboard'&&id&&r&&<ControlChart api={api} base={base} projectId={id} refresh={refresh}/>}
  </main>
 }
