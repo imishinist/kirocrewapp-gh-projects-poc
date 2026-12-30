@@ -146,7 +146,7 @@ test('demo count and Number show fixed values, weekend, choices and five graphs'
  await page.getByText('日別の値',{exact:true}).click()
  for(const d of ['2026-12-18','2026-12-19','2026-12-20']){
   const row=page.getByRole('row').filter({has:page.getByRole('rowheader',{name:d,exact:true})})
-  await expect(row).toHaveText(d+'1315.5')
+  await expect(row.getByRole('cell')).toHaveText(['13','15.5','0'])
  }
  await page.getByText('日別の値',{exact:true}).click()
  await page.setViewportSize({width:1440,height:1800})

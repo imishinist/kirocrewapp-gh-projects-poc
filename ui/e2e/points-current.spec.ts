@@ -27,7 +27,7 @@ print(json.dumps(dict(data=d,**m['charts'](d,s,[],m['NOW']))))
 `,numeric,String(allMissing)],{cwd:'..',encoding:'utf8'}))
 }
 
-test('production points: known bars, report, progress and count round trip agree',async({page})=>{
+test('production points: known bars, report, progress and count round trip agree',async({page},testInfo)=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message))
  const calls:string[]=[],packets:any[]=[]
  let allMissing=false
@@ -70,7 +70,7 @@ test('production points: known bars, report, progress and count round trip agree
  expect(remain[0].w).toBeCloseTo(remain[1].w)
  for(const panel of [epic,release,group])await panel.locator('summary').click()
  await epic.scrollIntoViewIfNeeded()
- await page.screenshot({path:join(process.env.KIROCREW_SCRATCH!,'points-known.png')})
+ await page.screenshot({path:process.env.KIROCREW_SCRATCH?join(process.env.KIROCREW_SCRATCH,'points-known.png'):testInfo.outputPath('points-known.png')})
  await unit.selectOption('')
  await expect(epic.locator('.report-summary')).toContainText('残り 3 / 全体 4（issue件数）')
  await expect(release.locator('.report-summary')).toContainText('残り 2 / 全体 3（issue件数）')
@@ -88,6 +88,6 @@ test('production points: known bars, report, progress and count round trip agree
  await expect(progress).not.toContainText('完了済み')
  await expect(epic).toContainText('数値未取得・未設定: 4件')
  await progress.scrollIntoViewIfNeeded()
- await page.screenshot({path:join(process.env.KIROCREW_SCRATCH!,'points-all-missing.png')})
+ await page.screenshot({path:process.env.KIROCREW_SCRATCH?join(process.env.KIROCREW_SCRATCH,'points-all-missing.png'):testInfo.outputPath('points-all-missing.png')})
  expect(errors).toEqual([])
 })
